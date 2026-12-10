@@ -2,6 +2,756 @@
 openapi: 3.1.0
 info:
   title: social-media-343
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /admin/moderation/queue:
+    get:
+      summary: List open reports with their targets; admin only.
+      description: List open reports with their targets; admin only.
+      operationId: get_admin_moderation_queue
+      parameters: []
+      responses:
+        '200':
+          description: 200 {items} or 403
+      security:
+      - bearerAuth: []
+  /admin/moderation/{target_type}/{target_id}/remove:
+    post:
+      summary: Remove reported content from all public views and resolve reports;
+        admin only.
+      description: Remove reported content from all public views and resolve reports;
+        admin only.
+      operationId: post_admin_moderation_target_type_target_id_remove
+      parameters:
+      - name: target_type
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: target_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: 200 or 403
+      security:
+      - bearerAuth: []
+  /admin/users/{id}/ban:
+    post:
+      summary: Ban a user, revoke their sessions and hide their profile and photos;
+        admin only.
+      description: Ban a user, revoke their sessions and hide their profile and photos;
+        admin only.
+      operationId: post_admin_users_id_ban
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: 200 or 403
+      security:
+      - bearerAuth: []
+  /auth/login:
+    post:
+      summary: Authenticate and return an opaque session token in the body; generic
+        error on failure; banned accounts refused with a ba
+      description: Authenticate and return an opaque session token in the body; generic
+        error on failure; banned accounts refused with a ban message.
+      operationId: post_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: 200 {token, user} or 401 generic error
+  /auth/logout:
+    post:
+      summary: Revoke the current session token.
+      description: Revoke the current session token.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: '204'
+      security:
+      - bearerAuth: []
+  /auth/password/forgot:
+    post:
+      summary: Email a single-use reset link for a registered email.
+      description: Email a single-use reset link for a registered email.
+      operationId: post_auth_password_forgot
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email}'
+      responses:
+        '200':
+          description: 202 accepted
+  /auth/password/reset:
+    post:
+      summary: Set a new password from a valid reset token and revoke existing sessions.
+      description: Set a new password from a valid reset token and revoke existing
+        sessions.
+      operationId: post_auth_password_reset
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{token, new_password}'
+      responses:
+        '200':
+          description: 200 or 410 invalid/expired
+  /auth/signup:
+    post:
+      summary: Create an account with unique email, unique username, password and
+        13+ attestation; sends verification email.
+      description: Create an account with unique email, unique username, password
+        and 13+ attestation; sends verification email.
+      operationId: post_auth_signup
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, username, password, age_confirmed}'
+      responses:
+        '200':
+          description: 201 {user_id, email, username}
+  /auth/verify:
+    get:
+      summary: Consume a verification link token and mark email verified.
+      description: Consume a verification link token and mark email verified.
+      operationId: get_auth_verify
+      parameters: []
+      responses:
+        '200':
+          description: '200 {verified: true} or 410 invalid/expired'
+  /auth/verify/resend:
+    post:
+      summary: Request a new verification email for an unverified account.
+      description: Request a new verification email for an unverified account.
+      operationId: post_auth_verify_resend
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email}'
+      responses:
+        '200':
+          description: 202 accepted
+  /comments/{id}:
+    delete:
+      summary: Delete own comment or a comment on your own photo.
+      description: Delete own comment or a comment on your own photo.
+      operationId: delete_comments_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 403
+      security:
+      - bearerAuth: []
+  /explore:
+    get:
+      summary: Grid of recent public photos excluding removed or banned-owner photos.
+      description: Grid of recent public photos excluding removed or banned-owner
+        photos.
+      operationId: get_explore
+      parameters: []
+      responses:
+        '200':
+          description: 200 {items, next_cursor}
+      security:
+      - bearerAuth: []
+  /feed:
+    get:
+      summary: Followed users' ready photos newest first, cursor paginated for infinite
+        scroll; empty-state when none.
+      description: Followed users' ready photos newest first, cursor paginated for
+        infinite scroll; empty-state when none.
+      operationId: get_feed
+      parameters: []
+      responses:
+        '200':
+          description: 200 {items, next_cursor}
+      security:
+      - bearerAuth: []
+  /me:
+    get:
+      summary: Current user profile and settings.
+      description: Current user profile and settings.
+      operationId: get_me
+      parameters: []
+      responses:
+        '200':
+          description: 200 {user}
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Delete/anonymise the account, photos and personal data, revoke sessions.
+      description: Delete/anonymise the account, photos and personal data, revoke
+        sessions.
+      operationId: delete_me
+      parameters: []
+      responses:
+        '200':
+          description: '204'
+      security:
+      - bearerAuth: []
+  /me/avatar:
+    put:
+      summary: Upload a JPG/PNG avatar within the size limit.
+      description: Upload a JPG/PNG avatar within the size limit.
+      operationId: put_me_avatar
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: multipart file
+      responses:
+        '200':
+          description: 200 {avatar_url} or 422
+      security:
+      - bearerAuth: []
+  /me/profile:
+    patch:
+      summary: Update bio within length limit.
+      description: Update bio within length limit.
+      operationId: patch_me_profile
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{bio}'
+      responses:
+        '200':
+          description: 200 {user} or 422 too long
+      security:
+      - bearerAuth: []
+  /notifications:
+    get:
+      summary: In-app notifications newest first; opening marks them read.
+      description: In-app notifications newest first; opening marks them read.
+      operationId: get_notifications
+      parameters: []
+      responses:
+        '200':
+          description: 200 {items, next_cursor, unread_count}
+      security:
+      - bearerAuth: []
+  /photos:
+    post:
+      summary: Upload a JPG/PNG up to 5MB with a caption; validates type/size/caption
+        and enqueues resize.
+      description: Upload a JPG/PNG up to 5MB with a caption; validates type/size/caption
+        and enqueues resize.
+      operationId: post_photos
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: multipart file, caption
+      responses:
+        '200':
+          description: 202 {photo_id, status} or 422
+      security:
+      - bearerAuth: []
+  /photos/{id}:
+    get:
+      summary: Photo detail with display version, caption, like and comment counts
+        and viewer liked state.
+      description: Photo detail with display version, caption, like and comment counts
+        and viewer liked state.
+      operationId: get_photos_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {photo} or 404
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Delete own photo and its S3 versions; owner only.
+      description: Delete own photo and its S3 versions; owner only.
+      operationId: delete_photos_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 403
+      security:
+      - bearerAuth: []
+  /photos/{id}/comments:
+    get:
+      summary: Flat list of comments on a photo.
+      description: Flat list of comments on a photo.
+      operationId: get_photos_id_comments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {items, next_cursor}
+      security:
+      - bearerAuth: []
+    post:
+      summary: Add a plain-text comment within the length limit.
+      description: Add a plain-text comment within the length limit.
+      operationId: post_photos_id_comments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{body}'
+      responses:
+        '200':
+          description: 201 {comment} or 422
+      security:
+      - bearerAuth: []
+  /photos/{id}/likes:
+    post:
+      summary: Like a photo once; duplicate like is a no-op.
+      description: Like a photo once; duplicate like is a no-op.
+      operationId: post_photos_id_likes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: '200 {like_count, liked: true}'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Remove own like.
+      description: Remove own like.
+      operationId: delete_photos_id_likes
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '200 {like_count, liked: false}'
+      security:
+      - bearerAuth: []
+  /reports:
+    post:
+      summary: Report a photo or comment, optionally with a reason; duplicate report
+        rejected.
+      description: Report a photo or comment, optionally with a reason; duplicate
+        report rejected.
+      operationId: post_reports
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{target_type, target_id, reason}'
+      responses:
+        '200':
+          description: 201 or 409 already reported
+      security:
+      - bearerAuth: []
+  /search/users:
+    get:
+      summary: Search public profiles by username or name.
+      description: Search public profiles by username or name.
+      operationId: get_search_users
+      parameters: []
+      responses:
+        '200':
+          description: 200 {results}
+      security:
+      - bearerAuth: []
+  /users/{username}:
+    get:
+      summary: 'Public profile: username, avatar, bio, follower/following counts;
+        hidden if banned or deleted.'
+      description: 'Public profile: username, avatar, bio, follower/following counts;
+        hidden if banned or deleted.'
+      operationId: get_users_username
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {profile} or 404
+      security:
+      - bearerAuth: []
+  /users/{username}/follow:
+    post:
+      summary: Follow a user; no-op on self.
+      description: Follow a user; no-op on self.
+      operationId: post_users_username_follow
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: '200 {following: true}'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Unfollow a user.
+      description: Unfollow a user.
+      operationId: delete_users_username_follow
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: '200 {following: false}'
+      security:
+      - bearerAuth: []
+  /users/{username}/photos:
+    get:
+      summary: Paginated grid of a user's photo thumbnails, newest first.
+      description: Paginated grid of a user's photo thumbnails, newest first.
+      operationId: get_users_username_photos
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {items, next_cursor}
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    users:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+        password_hash:
+          type: string
+        bio:
+          type: string
+        avatar_s3_key:
+          type: string
+        email_verified:
+          type: boolean
+        age_confirmed:
+          type: boolean
+        role:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - username
+      - password_hash
+      - email_verified
+      - age_confirmed
+      - role
+      - status
+      - created_at
+    sessions:
+      type: object
+      properties:
+        token:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+      required:
+      - token
+      - user_id
+      - created_at
+      - last_seen_at
+      - expires_at
+    email_tokens:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        token_hash:
+          type: string
+        purpose:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        used_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - token_hash
+      - purpose
+      - expires_at
+    follows:
+      type: object
+      properties:
+        follower_id:
+          type: string
+          format: uuid
+        followee_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - follower_id
+      - followee_id
+      - created_at
+    photos:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        caption:
+          type: string
+        original_s3_key:
+          type: string
+        display_s3_key:
+          type: string
+        thumbnail_s3_key:
+          type: string
+        status:
+          type: string
+        removed_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - owner_id
+      - original_s3_key
+      - status
+      - created_at
+    likes:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        photo_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - user_id
+      - photo_id
+      - created_at
+    comments:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        photo_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        removed_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - photo_id
+      - author_id
+      - body
+      - created_at
+    notifications:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        recipient_id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        photo_id:
+          type: string
+          format: uuid
+        read_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - recipient_id
+      - actor_id
+      - type
+      - created_at
+    reports:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reporter_id:
+          type: string
+          format: uuid
+        target_type:
+          type: string
+        target_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - reporter_id
+      - target_type
+      - target_id
+      - status
+      - created_at
