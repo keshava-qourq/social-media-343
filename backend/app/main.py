@@ -17,8 +17,8 @@ from sqlalchemy import inspect
 
 from app import auth
 from app.database import DATABASE_URL, engine
+from app.routers import account, password_reset, sessions, signup
 from app.routers import auth as auth_verification
-from app.routers import password_reset, sessions, signup
 from app.seed import seed_from_env
 from app.services import configured_services
 
@@ -84,6 +84,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(account.router)
 app.include_router(auth.router)
 app.include_router(auth_verification.router)
 app.include_router(password_reset.router)

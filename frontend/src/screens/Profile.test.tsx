@@ -8,7 +8,7 @@ import Profile from "./Profile";
 
 // The screen calls the API only through the generated client (src/api/client.ts).
 vi.mock("@/api/client", () => ({
-  api: { POST: vi.fn(), GET: vi.fn() },
+  api: { POST: vi.fn(), GET: vi.fn(), DELETE: vi.fn() },
 }));
 
 const postMock = api.POST as unknown as ReturnType<typeof vi.fn>;
@@ -120,5 +120,93 @@ describe("Profile - logout", () => {
       expect(screen.getByText("Sign in or create account screen")).toBeInTheDocument();
     });
     expect(getSessionToken()).toBeNull();
+  });
+});
+
+const deleteMock = api.DELETE as unknown as ReturnType<typeof vi.fn>;
+
+async function openDeleteFlow() {
+  fireEvent.click(screen.getByRole("button", { name: "Account" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start account deletion" }));
+  fireEvent.change(screen.getByLabelText("Type your username to confirm"), {
+    target: { value: "lina.ferraro" },
+  });
+}
+
+describe("Profile - account deletion (AC-014)", () => {
+  beforeEach(() => {
+    deleteMock.mockReset();
+  });
+
+  it("[AC-014] calls DELETE /me, clears the session and shows the deletion confirmation on success", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    deleteMock.mockResolvedValue({ data: { deleted: true }, response: { status: 200 } });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    await openDeleteFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Account deleted")).toBeInTheDocument();
+    });
+    expect(deleteMock).toHaveBeenCalledWith("/me");
+    expect(getSessionToken()).toBeNull();
+  });
+
+  it("[AC-014] keeps the account and shows an error when the delete call fails", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    deleteMock.mockRejectedValue(new Error("network down"));
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    await openDeleteFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Something went wrong deleting your account. Try again."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Account deleted")).not.toBeInTheDocument();
+    expect(getSessionToken()).not.toBeNull();
+  });
+
+  it("[AC-014] does not call the API until the username confirmation matches", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start account deletion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("Profile - privacy policy and age notice (AC-015)", () => {
+  it("[AC-015] lets the user read the privacy policy from account settings", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+
+    expect(screen.queryByText(/You can ask for a copy of your data/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Read the privacy policy" }));
+
+    expect(screen.getByText(/You can ask for a copy of your data/)).toBeInTheDocument();
   });
 });

@@ -40,6 +40,11 @@ from app.errors import (
 from app.models import EmailToken, User
 from app.schemas import SignupRequest
 
+# Placeholder email domain for an anonymised account: never a real, deliverable
+# address, so it cannot collide with one a future signup might use, and the unique
+# constraint on `users.email` still holds across any number of deletions.
+_DELETED_EMAIL_DOMAIN = "deleted.invalid"
+
 SERVICES = {
     "redis-queue": "REDIS_URL",
 }
@@ -306,3 +311,23 @@ def reset_password_with_token(session: Session, token: str | None, new_password:
     revoke_all_sessions(session, user.id)
     session.flush()
     return user
+
+
+def delete_account(session: Session, user: User) -> None:
+    """Anonymise `user`'s account and personal data, and end their sessions (AC-014),
+    behind DELETE /me (app/routers/account.py).
+
+    The row is kept, not removed, so a foreign key from another table (photos,
+    comments, ...) never dangles; instead the personal fields are overwritten so the
+    account holds nothing identifying and `is_deleted` marks it no longer publicly
+    discoverable. The password hash is replaced with one for a token nobody has, so the
+    account can never again be logged into even if a session outlived the deletion.
+    """
+    now = datetime.now(UTC)
+    user.email = f"deleted-{user.id}@{_DELETED_EMAIL_DOMAIN}"
+    user.username = f"deleted-{user.id}"
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.is_deleted = True
+    user.deleted_at = now
+    revoke_all_sessions(session, user.id)
+    session.flush()

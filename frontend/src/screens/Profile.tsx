@@ -7,6 +7,7 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataTable, DataList } from "@/blocks";
+import { PrivacyNotice } from "@/blocks/snippets";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
@@ -285,10 +286,11 @@ export default function Screen() {
   const [sessions, setSessions] = React.useState(SESSIONS);
   const [sessState, setSessState] = React.useState("ready");
   const [checked, setChecked] = React.useState("2 minutes ago");
-  const [policyOpen, setPolicyOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [confirmText, setConfirmText] = React.useState("");
   const [deleted, setDeleted] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [sessionValid, setSessionValid] = React.useState(false);
 
@@ -468,6 +470,27 @@ export default function Screen() {
       clearSessionToken();
       setLoggingOut(false);
       navigate("auth");
+    }
+  };
+
+  // AC-014: confirming deletion removes/anonymises the account, profile, photos and
+  // personal data and ends sessions server-side. The local session is cleared only once
+  // that call succeeds, and the user is then moved off the protected profile.
+  const confirmDeleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const { response } = await api.DELETE("/me");
+      if (response.status === 200) {
+        clearSessionToken();
+        setDeleted(true);
+      } else {
+        setDeleteError("Something went wrong deleting your account. Try again.");
+      }
+    } catch {
+      setDeleteError("Something went wrong deleting your account. Try again.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -1035,47 +1058,18 @@ export default function Screen() {
               We keep your email, username, bio, photos and the likes and comments you make.
               Accounts are for people aged 13 and over.
             </p>
-            <Button
-              variant="ghost"
-              className="min-h-[44px] px-[14px]"
-              style={{ ...quietBtn, marginTop: "10px" }}
-              aria-expanded={policyOpen}
-              onClick={() => setPolicyOpen(!policyOpen)}
-            >
-              {policyOpen ? "Hide the privacy summary" : "Read the privacy summary"}
-              {policyOpen ? (
-                <ChevronDown size={14} aria-hidden="true" />
-              ) : (
-                <ChevronRight size={14} aria-hidden="true" />
-              )}
-            </Button>
-            {policyOpen ? (
-              <div
-                className="pf-in"
-                style={{
-                  marginTop: "12px",
-                  paddingTop: "12px",
-                  boxShadow: "inset 0 1px 0 " + hair,
-                }}
-              >
-                <p style={{ fontSize: "13px", lineHeight: 1.5, maxWidth: "52ch" }}>
-                  Your password is only ever stored as a hash. Photos are held in our image storage
-                  with a display version and a thumbnail beside the original.
-                </p>
-                <p
-                  style={{ fontSize: "13px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}
-                >
-                  Email is used for address verification and password resets only. We send no
-                  activity email: follows, likes and comments arrive as in-app notifications.
-                </p>
-                <p
-                  style={{ fontSize: "13px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}
-                >
-                  You can ask for a copy of your data or delete the account at any time. Deletion
-                  removes or anonymises everything tied to @{ME}.
-                </p>
-              </div>
-            ) : null}
+            <PrivacyNotice
+              buttonClassName="min-h-[44px] px-[14px]"
+              buttonStyle={{ ...quietBtn, marginTop: "10px" }}
+              textStyle={{
+                marginTop: "12px",
+                paddingTop: "12px",
+                boxShadow: "inset 0 1px 0 " + hair,
+                fontSize: "13px",
+                lineHeight: 1.5,
+                maxWidth: "52ch",
+              }}
+            />
           </div>
 
           <div style={{ ...card, padding: "14px" }}>
@@ -1130,26 +1124,33 @@ export default function Screen() {
                   style={{ fontSize: "13px", borderRadius: "8px" }}
                   onChange={(e) => setConfirmText(e.target.value)}
                 />
+                {deleteError ? (
+                  <p role="alert" style={{ fontSize: "12px", fontWeight: 600, marginTop: "10px" }}>
+                    {deleteError}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-[8px]" style={{ marginTop: "12px" }}>
                   <Button
                     className="min-h-[44px] px-[14px]"
                     style={{
                       ...primaryBtn,
-                      opacity: confirmText.trim() === ME ? 1 : 0.45,
-                      cursor: confirmText.trim() === ME ? "pointer" : "not-allowed",
+                      opacity: confirmText.trim() === ME && !deleting ? 1 : 0.45,
+                      cursor: confirmText.trim() === ME && !deleting ? "pointer" : "not-allowed",
                     }}
-                    disabled={confirmText.trim() !== ME}
-                    onClick={() => setDeleted(true)}
+                    disabled={confirmText.trim() !== ME || deleting}
+                    onClick={confirmDeleteAccount}
                   >
-                    Delete my account
+                    {deleting ? "Deleting..." : "Delete my account"}
                   </Button>
                   <Button
                     variant="ghost"
                     className="min-h-[44px] px-[14px]"
                     style={quietBtn}
+                    disabled={deleting}
                     onClick={() => {
                       setDeleteOpen(false);
                       setConfirmText("");
+                      setDeleteError("");
                     }}
                   >
                     Keep my account

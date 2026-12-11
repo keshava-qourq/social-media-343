@@ -88,3 +88,10 @@ class ResetPasswordResponse(ApiModel):
     account's prior sessions are revoked (AC-010, AC-009)."""
 
     password_reset: bool = True
+
+
+class DeleteAccountResponse(ApiModel):
+    """What DELETE /me returns once the account, profile, photos and personal data are
+    removed or anonymised and the caller's sessions are revoked (AC-014)."""
+
+    deleted: bool = True

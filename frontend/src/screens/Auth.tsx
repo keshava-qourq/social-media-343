@@ -9,6 +9,7 @@ import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { setSessionToken } from "@/lib/api";
+import { PrivacyNotice } from "@/blocks/snippets";
 
 const { Check, X, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
@@ -834,6 +835,12 @@ export default function Screen() {
                       </button>{" "}
                       and community rules, printed in full on the settings page.
                     </p>
+                    <PrivacyNotice
+                      className="text-[11px] leading-[1.6]"
+                      buttonClassName="gl-focus gl-quiet font-semibold underline underline-offset-[3px]"
+                      buttonStyle={{ color: brand.primaryColor }}
+                      textStyle={{ marginTop: "8px" }}
+                    />
                     <SubmitButton label="Create account" loading="Creating account..." />
                   </form>
                 )}
