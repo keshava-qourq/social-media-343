@@ -5,143 +5,191 @@
 <!-- sdlc:auto:start narrative -->
 ## Summary
 
-### REQ-TECH-STACK · approved · source: requirements:technology-stack
+### REQ-STACK · approved · source: requirements:technology_stack
 
-Product owner approved an exact technology stack: FastAPI backend, PostgreSQL 16 database, React 19 frontend, all hosted on AWS.
+Product owner approved an exact technology stack: FastAPI backend, AWS cloud, PostgreSQL 16 database, React 19 frontend. Design must use exactly these, no substitutions.
 
-Backend: FastAPI 0.115 -- lean Python framework for signup/login, uploads, follows, likes, comments, notifications and the moderation queue; pairs with Pillow for server-side resize/thumbnail work. Cloud: AWS -- hosts S3 object storage plus a CDN for worldwide image delivery and the rest of the app under one account/bill; widest documentation support for a first launch. Database: PostgreSQL 16 -- models relational data (follows, likes, comments, reports) and enforces constraints like one-like-per-user; comfortably powers feed/profile/search at hundreds-to-few-thousand users. Frontend: React 19 -- supports the interactive, image-heavy, no-reload UX (infinite scroll, live counts, notifications) and has the largest developer pool for shipping a tight-scope first version. Must be designed against exactly these versions, no substitutions.
+- Backend: FastAPI 0.115 -- lean Python framework for signup/login, uploads, follows, likes, comments, notifications and moderation-queue JSON endpoints; pairs with Pillow for server-side resize/thumbnail processing, keeping one small, fast-to-ship codebase.
+- Cloud: AWS -- hosts public object storage (S3) plus CDN delivery for user photos worldwide, and runs the rest of the app under one account/bill; widely supported for a first launch.
+- Database: PostgreSQL 16 -- models the app's relational data (users follow users, photos have likes/comments, reports point at content) and enforces rules like one-like-per-user at the DB level; comfortably powers feed/profile/search at hundreds-to-thousands of users scale without a separate search engine.
+- Frontend: React 19 -- supports the responsive, image-heavy, interactive SPA experience (infinite scroll, live-updating like/comment counts, in-app notifications) without page reloads; largest developer pool for shipping a solid first version on tight scope.
 
 ### REQ-SERVICES · approved · source: requirements:services
 
-Three approved runtime services: Amazon S3 for photo storage, SendGrid for transactional email, and a Redis-backed queue for background image processing.
+Product owner approved exactly three runtime services: Amazon S3 for file storage, SendGrid for transactional email, and a Redis-backed queue for background image processing.
 
-File storage: Amazon S3 (SaaS; env AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET) -- durable public object storage for uploaded photos plus their display/thumbnail versions. Email: SendGrid (SaaS; env SENDGRID_API_KEY) -- transactional email only, for account verification and password reset; no mail server to run. Queue: Redis as a queue (container redis:7-alpine; env REDIS_URL) -- backgrounds the resize/compress step so uploads feel instant. Full API key/env list required: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET, SENDGRID_API_KEY (all values are placeholders at setup, e.g. <your-api-key>, never real credentials).
+- File storage: Amazon S3 (saas). Env: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET. Rationale: durable cloud object storage for uploaded JPG/PNG photos (<=5MB) plus their generated display and thumbnail versions, served publicly.
+- Email: SendGrid (saas). Env: SENDGRID_API_KEY. Rationale: transactional email only, for account verification and password reset, reliably delivered from day one without running a mail server.
+- Queue: Redis (container redis:7-alpine), used as a job queue. Env: REDIS_URL (implied by required API keys list). Rationale: offloads resize/compression of uploads into display and thumbnail versions to a background job so uploads feel instant.
+Full required API key/env list: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET, SENDGRID_API_KEY.
 
 ### REQ-SCOPE · approved · source: requirements:scope
 
-Lightweight delivery scope (requirements v1, approved) covering core photo-sharing, follow, feed, like/comment, search/explore and basic moderation capabilities; several adjacent features explicitly excluded.
+Delivery scope is lightweight, v1. In-scope capabilities cover core account, profile, photo, follow/feed, like/comment, search/explore, notification and moderation functionality; several features are explicitly excluded from this build.
 
-In scope: email/password signup, login, logout; public profile with avatar, bio, photo grid; photo upload with caption (JPG/PNG, max 5MB); server-side resize into display and thumbnail versions; delete own photos; follow/unfollow; home feed of followed users, newest first, infinite scroll; like a photo once per user; flat text comments with a length limit; Amazon S3 for photo storage; email+password sign-in only (no social login). Out of scope -- not to be designed or built: automated image/text content screening (AI moderation); algorithmic suggested-users recommendations; native iOS/Android apps; direct messaging/private chat.
+In scope: email/password signup, login and logout; public profile with avatar, bio and photo grid; photo upload with caption (JPG/PNG, max 5MB); server-side resize into display and thumbnail versions; delete own photos; follow/unfollow; home feed of followed users, newest first, with infinite scroll; like a photo (once per user); flat text comments; Amazon S3 for photo storage; email/password sign-in only (no social login); plain-text captions and comments with a length limit.
+Out of scope -- not to be designed or built: automated image/text content screening (AI moderation); algorithmic suggested-users / 'people you may know' recommendations; native iOS/Android mobile apps; direct messaging / private chat between users.
 
-### REQ-FEAT-SIGNIN · approved · source: requirements:sign-in-accounts
+### REQ-FEAT-SIGNIN · approved · source: requirements:Sign-in & accounts
 
-Covers account lifecycle: signup with age confirmation, email verification, login/logout, password reset, and account deletion.
+Covers account creation, email verification, login/logout, password reset, and account/data deletion.
 
-Sign up with unique email, password meeting strength rules, unique username, 13+ confirmation; rejected if email registered or age unconfirmed; verification email sent on success. Verify email via a valid link (expired/used links rejected, re-request offered). Log in/out with session ending protected-page access on logout. Reset forgotten password via emailed link, single-use/expiring, then login with new password. Delete account: logged-in user confirms in settings to remove/anonymise account, profile, photos and personal data, end sessions, and stop public discoverability; signup/settings pages must surface a basic privacy policy.
+- Sign up with email and password: unique email, password meeting strength rules, unique username, age-13+ confirmation required; rejected if email already registered or age not confirmed; verification email sent on success.
+- Verify email address: user confirms via a valid link, marking email verified; expired or already-used links rejected with option to request a new one.
+- Log in and log out: login with email/password lands on home feed; logout ends session so protected pages can't be accessed again without logging back in.
+- Reset a forgotten password: request sends a reset link for a registered email; valid link lets user set a new password and then log in with it; expired/used links rejected with option to request another.
+- Delete my account and data: logged-in user confirms deletion in settings to remove or anonymise account, profile, photos and personal data, end sessions, and stop public discoverability; signup and settings pages link to the basic privacy policy.
 
-### REQ-FEAT-PROFILES · approved · source: requirements:profiles
+### REQ-FEAT-PROFILES · approved · source: requirements:Profiles
 
-Public profile viewing and self-editing of avatar and bio.
+Covers viewing any public profile and editing one's own profile (avatar and bio).
 
-View a public profile: username, avatar, bio, follower/following counts, photo grid newest first; empty-state message if no photos. Edit my profile: set avatar (JPG/PNG within size limit) and bio (within length limit); over-length bio rejected with the maximum shown.
+- View a public profile: visitor or user sees username, avatar, bio, follower/following counts, and a newest-first grid of photo thumbnails; a profile with no photos shows avatar/bio plus an empty-state message instead of the grid.
+- Edit my profile: logged-in user uploads a JPG/PNG avatar within the size limit and saves a bio within the length limit, both then shown on the profile; a bio over the limit is rejected with the maximum shown.
 
-### REQ-FEAT-PHOTOS · approved · source: requirements:photos
+### REQ-FEAT-PHOTOS · approved · source: requirements:Photos
 
-Photo upload with caption, server-side processing into display/thumbnail versions, and owner-only deletion.
+Covers uploading a captioned photo, server-side generation of display/thumbnail versions, and deleting one's own photo.
 
-Upload a photo with caption: JPG/PNG up to 5MB, plain-text caption within length limit; wrong type/size or over-length captions rejected with limits explained; valid uploads appear on profile and in followers' feeds. Create display and thumbnail versions server-side for every valid upload, stored in cloud photo storage; thumbnails used in grids/feeds, display version in detail view. Delete my own photo: owner can confirm deletion to remove the photo and its stored versions everywhere; no delete action offered to non-owners.
+- Upload a photo with a caption: logged-in user uploads JPG/PNG <=5MB with a plain-text caption within the length limit; stored and appears on profile and in followers' feeds; wrong type/size files or over-length captions rejected with limits explained.
+- Create display and thumbnail versions: each valid upload is processed server-side into a display-sized version and a thumbnail version, both stored in cloud photo storage; thumbnails used in grids/feeds, display version used in photo detail view.
+- Delete my own photo: owner confirms deletion to remove the photo and its stored versions so it no longer appears on profile or any feed; no delete action offered on photos the user does not own.
 
-### REQ-FEAT-FOLLOW-FEED · approved · source: requirements:follows-feed
+**Related:** REQ-NFR-009
 
-Follow/unfollow relationships and the resulting home feed, including pagination.
+### REQ-FEAT-FOLLOW-FEED · approved · source: requirements:Follows & feed
 
-Follow/unfollow a user: following adds their new photos to the home feed and increases their follower count; unfollow reverses this; no follow/unfollow action on one's own profile. View home feed newest first: reverse-chronological photos from followed users with caption, like count, comment count; empty-state prompts to follow users when none followed or no photos. Load more feed items on scroll: infinite-scroll pagination of older photos; end-of-feed indication once oldest photo is reached.
+Covers following/unfollowing users and viewing/scrolling the home feed.
 
-### REQ-FEAT-LIKES-COMMENTS · approved · source: requirements:likes-comments
+- Follow and unfollow a user: logged-in user follows another to add their new photos to the home feed and increase that user's follower count, or unfollows to reverse this; no follow/unfollow action offered on the user's own profile.
+- View my home feed newest first: logged-in user sees photos from followed users in reverse-chronological order, each with caption, like count and comment count; empty-state message shown and prompts finding/following users when following no one or they have no photos.
+- Load more feed items on scroll: scrolling to the end of a feed with more items loads and appends the next page of older photos; at the oldest photo, no more loading occurs and an end-of-feed indication is shown.
 
-Like/unlike (once per user) and flat plain-text commenting with deletion rights.
+### REQ-FEAT-LIKES-COMMENTS · approved · source: requirements:Likes & comments
 
-Like and unlike a photo: liking increases count by one and marks liked state, counted once per user even on repeat likes; unliking decreases count and clears liked state. Comment on a photo: plain-text comment within length limit appears in a flat, non-threaded list attributed to the author; empty or over-length comments rejected with the rule shown; comment deletable by its author or the photo owner.
+Covers liking/unliking photos and leaving/deleting flat-list comments.
 
-### REQ-FEAT-SEARCH-EXPLORE · approved · source: requirements:search-explore
+- Like and unlike a photo: logged-in user likes a photo to increase its like count by one and mark it liked by them, counted only once per user even if liked again; removing the like decreases the count by one and clears the liked state.
+- Comment on a photo: logged-in user leaves a plain-text comment within the length limit, appearing in a flat non-threaded list attributed to them; empty or over-length comments rejected with the rule shown; a user can delete their own comments or comments on their own photos.
 
-Username/name search and an explore page of public photos.
+**Related:** REQ-NFR-006
 
-Search for users: term matching usernames or names returns a list of matching public profiles; no-match term shows a no-results message. Browse the explore page: grid of recent or popular public photos, openable in detail; removed photos or photos of banned owners do not appear.
+### REQ-FEAT-SEARCH-EXPLORE · approved · source: requirements:Search & explore
 
-### REQ-FEAT-NOTIFICATIONS · approved · source: requirements:notifications
+Covers searching for users and browsing the explore page of public photos.
 
-In-app-only notifications for follows, likes, and comments.
+- Search for users: visitor or user enters a term matching usernames or names and sees a list of matching public profiles they can open; a term matching no users shows a no-results message.
+- Browse the explore page: visitor or user opens an explore page showing a grid of recent or popular public photos they can open in detail; photos that have been removed or whose owner was banned do not appear.
 
-Receive in-app notifications when someone follows the user, likes one of their photos, or comments on one of their photos, describing the action and the actor. Notifications list is newest first and marked read on opening. Delivery is in-app only; no activity email is sent.
+### REQ-FEAT-NOTIFICATIONS · approved · source: requirements:Notifications
 
-### REQ-FEAT-MODERATION · approved · source: requirements:moderation-admin
+Covers in-app notifications for follows, likes and comments.
 
-User reporting of photos/comments plus an admin moderation queue and user banning, with automated AI screening explicitly excluded.
+- Receive in-app notifications: user gets an in-app notification when someone follows them, likes one of their photos, or comments on one of their photos, describing the action and the user involved; opening notifications shows them newest first and marks them read; delivered in-app only, with no activity email sent.
 
-Report a photo or comment: logged-in user reports with an optional reason, recorded in the admin moderation queue; duplicate reports on the same item are told it is already reported, no duplicate recorded. Review the moderation queue: admin sees reported photos/comments with their reports, can open each item; removing an item takes it out of all public views and resolves related reports. Ban a user: admin ban ends sessions, blocks login, and removes the user's profile/photos from public discovery; banned users attempting login are refused with a ban message.
+### REQ-FEAT-MODERATION-ADMIN · approved · source: requirements:Moderation & admin
 
-### NFR-001 · approved · source: requirements:NFR-001
+Covers reporting content, admin review of the moderation queue, and banning users.
 
-[security] Passwords must be stored only as a hash, never in plain text.
+- Report a photo or comment: logged-in user reports a photo or comment, optionally with a reason, recorded in the admin moderation queue; reporting the same item again tells the user it is already reported and records no duplicate.
+- Review the moderation queue: admin opens the queue to see reported photos/comments with their reports and open each item; removing an item takes it out of all public views and resolves the related reports.
+- Ban a user: admin can ban a user, ending their sessions, stopping login, and removing their profile and photos from public discovery; a banned user attempting to log in is refused with a message that the account is banned.
 
-Applies at signup and when a password is changed through the forgotten-password reset flow; plain-text storage is never acceptable at any point.
+**Related:** REQ-NFR-005
 
-### NFR-002 · approved · source: requirements:NFR-002
+### REQ-NFR-001 · approved · source: requirements:NFR-001
 
-[security] Sessions must expire and can be ended immediately.
+[security] Passwords must be stored only as a hash, never plain text.
 
-A session expires once inactivity or absolute lifetime limits are exceeded, and ends immediately on logout or when an admin deactivates/bans the account; afterward protected pages and the API cannot be accessed without logging in again.
+The system stores account passwords only as a hash and never in plain text, including when a password is changed through the forgotten-password reset flow.
 
-### NFR-003 · approved · source: requirements:NFR-003
+**Related:** REQ-FEAT-SIGNIN
 
-[security] Login failures show a single generic error.
+### REQ-NFR-002 · approved · source: requirements:NFR-002
 
-When login fails, the error message does not reveal whether the email or the password was incorrect.
+[security] Sessions must expire and can be ended immediately by logout or admin action.
 
-### NFR-004 · approved · source: requirements:NFR-004
+A logged-in session expires once its inactivity or absolute lifetime is exceeded, and ends immediately on logout or when an admin deactivates or bans the account; protected pages and the API cannot be accessed without logging in again afterward.
 
-[security] Verification and password-reset links are single-use and expire.
+**Related:** REQ-FEAT-SIGNIN
 
-Both link types stop working once expired or already used, and the user is offered a way to request a new one.
+### REQ-NFR-003 · approved · source: requirements:NFR-003
 
-### NFR-005 · approved · source: requirements:NFR-005
+[security] Login failures must show a single generic error that doesn't reveal which field was wrong.
 
-[security] Moderation tools are admin-only.
+When login fails, the user is shown a single generic error that does not reveal whether the email or the password was incorrect.
 
-Only admin-signed-in users can open the moderation queue, remove reported content, or ban users; regular users attempting access are denied.
+**Related:** REQ-FEAT-SIGNIN
 
-### NFR-006 · approved · source: requirements:NFR-006
+### REQ-NFR-004 · approved · source: requirements:NFR-004
 
-[security] Users can only delete content they own.
+[security] Verification and password-reset links must expire and be single-use.
 
-Photo deletion is offered only to the photo's owner. Comment deletion is allowed only to the comment's author or the owner of the photo it sits on; no delete action appears on unowned content.
+Email verification and password-reset links stop working once expired or already used, and the user is offered a way to request a new one.
 
-### NFR-007 · approved · source: requirements:NFR-007
+**Related:** REQ-FEAT-SIGNIN
 
-[privacy] Account deletion removes or anonymises personal data.
+### REQ-NFR-005 · approved · source: requirements:NFR-005
 
-On confirmed account deletion: account, profile, photos and personal data are removed or anonymised, sessions end, and the username/profile is no longer publicly discoverable.
+[security] Moderation tools must be restricted to admins only.
 
-### NFR-008 · approved · source: requirements:NFR-008
+Only users signed in as an admin can open the moderation queue, remove reported content or ban users; a regular user attempting to reach these tools is denied access.
 
-[compliance] Minimum age self-attestation and a published privacy policy.
+**Related:** REQ-FEAT-MODERATION-ADMIN
 
-Registration requires self-attested 13+ age, rejected otherwise. A basic privacy policy covering GDPR-style data handling and the minimum-age notice is published and readable from signup and settings pages.
+### REQ-NFR-006 · approved · source: requirements:NFR-006
 
-### NFR-009 · approved · source: requirements:NFR-009
+[security] Delete actions are restricted to content owners (and, for comments, also the photo owner).
 
-[performance] Images are resized server-side for fast loading.
+Delete actions are offered and allowed only to the owner of a photo; comment deletion is allowed only to the comment's author or the owner of the photo it sits on; no delete action is available on content a user does not own.
 
-Uploads are resized/compressed into thumbnail and display versions so grids/feeds use thumbnails and detail views use the display version; this processing happens in the background so uploads feel instant.
+**Related:** REQ-FEAT-PHOTOS, REQ-FEAT-LIKES-COMMENTS
 
-### NFR-010 · approved · source: requirements:NFR-010
+### REQ-NFR-007 · approved · source: requirements:NFR-007
 
-[usability] Responsive, mobile-friendly web app with no-reload interactions.
+[privacy] Confirmed account deletion must remove/anonymise data and end public discoverability.
 
-Infinite-scroll feeds and like/comment count updates occur without a full page reload, across mobile and desktop.
+When a user confirms account deletion, their account, profile, photos and personal data are removed or anonymised, their sessions end, and their username and profile are no longer publicly discoverable.
 
-### NFR-011 · approved · source: requirements:NFR-011
+**Related:** REQ-FEAT-SIGNIN
 
-[scalability] (accepted risk) Sized for hundreds to a few thousand users for v1.
+### REQ-NFR-008 · approved · source: requirements:NFR-008
 
-Shipping a solid first version is prioritised over large-scale performance tuning; target user base is hundreds to a few thousand users. Accepted as a known risk/limitation for this release.
+[compliance] Minimum age self-attestation (13+) is required at signup, and a published privacy policy covering GDPR-style data handling and the minimum-age notice must be readable from signup and settings.
+
+Registration requires the user to self-attest they are at least 13 years old, and signup is rejected otherwise; a basic privacy policy covering GDPR-style data handling and the minimum-age notice is published and readable from the signup and settings pages. Note: input does not name a specific industry/domain-skill regulation beyond this GDPR-style reference, so no additional regulatory mapping is asserted here.
+
+**Related:** REQ-FEAT-SIGNIN
+
+### REQ-NFR-009 · approved · source: requirements:NFR-009
+
+[performance] Photos must be resized server-side into thumbnail/display versions, processed in the background, to keep loading and uploads fast.
+
+Uploaded images are resized and compressed server-side into a thumbnail and a display version so that grids and feeds use thumbnails and the detail view uses the display version, keeping photo loading fast; this processing happens in the background so uploads feel instant.
+
+**Related:** REQ-FEAT-PHOTOS
+
+### REQ-NFR-010 · approved · source: requirements:NFR-010
+
+[usability] The product must be a responsive, mobile-friendly web app with no-reload interactions.
+
+The product is delivered as a responsive, mobile-friendly web app where interactions such as infinite-scroll feeds and like/comment counts update without a full page reload.
+
+**Related:** REQ-STACK
+
+### REQ-NFR-011 · approved · source: requirements:NFR-011
+
+[scalability, accepted risk] First version is sized for hundreds to a few thousand users; large-scale performance tuning is explicitly deprioritised.
+
+This first version targets hundreds to a few thousand users, and shipping a solid first version is prioritised over large-scale performance tuning. Target: hundreds to a few thousand users. Flagged in the input as an accepted risk.
+
+**Related:** REQ-STACK
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->
-**Requirements version:** v1  
+**Requirements version:** v2  
 **Delivery scope:** lightweight  
-**Approved:** 2026-12-10
+**Approved:** 2026-12-11
 
 **Capabilities in scope:** Email and password signup, login and logout, Public profile with avatar, bio and photo grid, Photo upload with caption (JPG/PNG, max 5MB), Server-side resize into display and thumbnail versions, Delete own photos, Follow and unfollow other users, Home feed of followed users, newest first, with infinite scroll, Like a photo (once per user), Flat text comments on photos, Amazon S3 for photo storage, Email and password sign-in (no social login), Plain-text captions and comments with a length limit
 
@@ -231,6 +279,42 @@ Assumptions: The product is free to use with no payments, billing, or paid tiers
 | AC-014 | I am logged in and on my account settings | I confirm account deletion | my account, profile, photos and personal data are removed or anonymised, my sessions end, and my username/profile is no longer publicly discoverable |
 | AC-015 | a privacy policy and minimum-age notice are published | I view the signup or settings pages | I can read the basic privacy policy covering GDPR-style data handling |
 
+### US-023: Fix input focus loss on sign-in and create-account forms
+
+**Priority:** critical
+
+> As a visitor, I want to type continuously in the Username, Email and Password fields on the sign-in and create-account tabs, so that I can complete signup or login without each keystroke losing focus.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-054 | the /auth page is open on the Sign in tab | I type "grainline_user" into the Username field without clicking between characters | the field shows the full text "grainline_user" and keeps keyboard focus throughout |
+| AC-055 | the /auth page is open on the Create account tab | I type "user@example.com" into the Email address field without clicking between characters | the field shows the full text "user@example.com" and keeps keyboard focus throughout |
+| AC-056 | either the Sign in or Create account tab is open | I type "Password123" into the Password field without clicking between characters | the field shows the full text "Password123" and keeps keyboard focus throughout |
+| AC-057 | the auth form component tree | the code is reviewed | no input or form sub-component is defined inside another component's render function, and no element relevant to focus is keyed with a value that changes on every render |
+
+### US-024: Fix input focus loss on the password reset form
+
+**Priority:** high
+
+> As a registered user, I want to type continuously into the new-password field when resetting my password, so that I can set a new password without losing focus after each character.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-058 | I have opened a valid password reset link and the reset form is displayed | I type a new password such as <new-password> without clicking between characters | the field shows every typed character and keeps keyboard focus throughout |
+| AC-059 | the password reset form component tree | the code is reviewed | no input or form sub-component is defined inside another component's render function, and no element relevant to focus is keyed with a value that changes on every render |
+
+### US-026: Automated typing regression test for the auth page
+
+**Priority:** high
+
+> As a qa engineer, I want an automated test that types continuously into the auth page fields on both tabs, so that a future regression causing field focus loss is caught before release.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-062 | the Sign in tab is open on /auth | the test types "grainline_user" into Username, "user@example.com" into Email address and "Password123" into Password | each field retains every typed character and never loses focus during the sequence |
+| AC-063 | the Create account tab is open on /auth | the test types "grainline_user" into Username, "user@example.com" into Email address and "Password123" into Password | each field retains every typed character and never loses focus during the sequence |
+| AC-064 | the typing test suite | it is run in CI | it fails if any of the three fields on either tab drops focus or loses characters during continuous typing |
+
 ## EPIC-002: Public user profiles
 
 Publicly discoverable profiles showing an avatar, bio and a grid of the user's photos, which users can edit for their own account.
@@ -256,6 +340,17 @@ Publicly discoverable profiles showing an avatar, bio and a grid of the user's p
 |---|---|---|---|
 | AC-018 | I am logged in and editing my profile | I upload a JPG or PNG avatar within the size limit and save a bio within the length limit | my updated avatar and bio are shown on my profile |
 | AC-019 | I enter a bio longer than the allowed length | I try to save | the save is rejected and I am told the maximum length |
+
+### US-025: Fix input focus loss on the edit-profile bio field
+
+**Priority:** high
+
+> As a registered user, I want to type continuously into the bio field when editing my profile, so that I can write my bio without it losing focus after each character.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-060 | I am logged in and the edit-profile form is open | I type a multi-word bio without clicking between characters | the bio field shows every typed character and keeps keyboard focus throughout |
+| AC-061 | the edit-profile form component tree | the code is reviewed | no input or form sub-component is defined inside another component's render function, and no element relevant to focus is keyed with a value that changes on every render |
 
 ## EPIC-003: Photo upload, processing and management
 

@@ -21,7 +21,7 @@ Features:
 <!-- sdlc:auto:start contents -->
 | Document | State |
 |---|---|
-| [Requirements](requirements/README.md) | v1 approved |
+| [Requirements](requirements/README.md) | v2 approved |
 | [Architecture](architecture/README.md) | 21 entries |
 | [Planning](planning/README.md) | 14 entries |
 | [Development](development/README.md) | 0 entries |
@@ -31,7 +31,7 @@ Features:
 | [Data model](architecture/data-model.md) | generated |
 | [API (OpenAPI)](architecture/api/openapi.yaml) | generated |
 | [Decisions (ADRs)](architecture/adr/README.md) | 4 decisions |
-| [Sprint plan](development/sprint-plan.md) | 5 sprints |
+| [Sprint plan](development/sprint-plan.md) | 6 sprints |
 | [Developer guide](development/developer-guide.md) | generated |
 | [API reference](development/api-reference.md) | 9 routes |
 | [Test report](testing/test-report.md) | not run yet |
@@ -39,6 +39,6 @@ Features:
 | [Deployment guide](deployment/deployment-guide.md) | deployed |
 | [Runbook](deployment/runbook.md) | deployed |
 | [Release notes](deployment/release-notes.md) | 2 releases |
-| [Traceability matrix](traceability-matrix.md) | 22 requirements |
+| [Traceability matrix](traceability-matrix.md) | 26 requirements |
 | [Changelog](CHANGELOG.md) | 1 version |
 <!-- sdlc:auto:end contents -->

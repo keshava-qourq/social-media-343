@@ -78,6 +78,19 @@ Capacity: 20 points · Committed: 16
 | US-021 | Story | Review the moderation queue and remove content | 5 | backend-agent | US-020 |
 | US-022 | Story | Ban a user | 3 | backend-agent | US-003, US-021 |
 
+## Sprint 6: Sprint 6
+
+Change requests (CHG-001)
+
+Capacity: 20 points · Committed: 9
+
+| Key | Type | Title | Points | Role | Depends on |
+|---|---|---|---|---|---|
+| US-023 | Story | Fix input focus loss on sign-in and create-account forms | 3 | frontend-agent | — |
+| US-024 | Story | Fix input focus loss on the password reset form | 2 | frontend-agent | — |
+| US-025 | Story | Fix input focus loss on the edit-profile bio field | 2 | frontend-agent | — |
+| US-026 | Story | Automated typing regression test for the auth page | 2 | qa-agent | — |
+
 ## Unscheduled
 
 _Nothing unscheduled._
