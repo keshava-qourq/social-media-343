@@ -52,6 +52,14 @@ READY_PHOTO_STATUS = "ready"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
 
+# Every new account starts with this bio (AC-016/AC-017: a profile always has a bio to
+# show, even one that has just signed up and never called PATCH /me/profile) and a
+# generic placeholder avatar (AC-016: a profile always has an avatar to show, even
+# before PUT /me/avatar is ever called). Neither is specific to any one account; a
+# user who sets their own bio or avatar overwrites these.
+DEFAULT_BIO = "Just joined!"
+DEFAULT_AVATAR_URL = "/static/avatars/default.png"
+
 # Content types accepted for an avatar upload (AC-018): a JPG or PNG image only.
 ALLOWED_AVATAR_CONTENT_TYPES = {"image/jpeg", "image/png"}
 ALLOWED_AVATAR_EXTENSIONS = (".jpg", ".jpeg", ".png")
@@ -137,6 +145,8 @@ def signup_user(session: Session, body: SignupRequest) -> User:
         role=USER_ROLE,
         age_confirmed=True,
         email_verified=False,
+        bio=DEFAULT_BIO,
+        avatar_url=DEFAULT_AVATAR_URL,
     )
     session.add(user)
     session.flush()
