@@ -1,0 +1,18 @@
+"""Error codes the API returns, one constant per error an endpoint declares.
+
+Each constant pairs the HTTP status with a short, stable message so the frontend and
+the tests can rely on both. Raise with `HTTPException(status, message)` using these.
+"""
+
+from fastapi import status
+
+EMAIL_ALREADY_REGISTERED = (status.HTTP_409_CONFLICT, "This email is already registered.")
+USERNAME_ALREADY_TAKEN = (status.HTTP_409_CONFLICT, "This username is already taken.")
+PASSWORD_TOO_WEAK = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "Password does not meet the strength requirements.",
+)
+AGE_NOT_CONFIRMED = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "You must confirm you are at least 13 years old to sign up.",
+)

@@ -74,14 +74,43 @@ def find_user(session: Session, email: str) -> User | None:
     return session.scalars(select(User).where(User.email == email)).first()
 
 
-def ensure_user(session: Session, *, email: str, password: str, role: str) -> bool:
+def find_user_by_username(session: Session, username: str) -> User | None:
+    return session.scalars(select(User).where(User.username == username)).first()
+
+
+def _unique_username(session: Session, seed: str) -> str:
+    """`seed`, or `seed` with a numeric suffix when it is already taken.
+
+    Used only for the test kit's own users (seed.py, tests/conftest.py), which pick no
+    username of their own: the signup endpoint (app/services.py) rejects a taken one
+    instead of working around it.
+    """
+    candidate = seed
+    suffix = 0
+    while find_user_by_username(session, candidate) is not None:
+        suffix += 1
+        candidate = f"{seed}{suffix}"
+    return candidate
+
+
+def ensure_user(
+    session: Session,
+    *,
+    email: str,
+    password: str,
+    role: str,
+    username: str | None = None,
+    age_confirmed: bool = True,
+) -> bool:
     """Create the user unless one with this email exists. True when it was created."""
     if find_user(session, email) is not None:
         return False
     values: dict[str, Any] = {
         "email": email,
+        "username": _unique_username(session, username or email.split("@")[0]),
         "password_hash": hash_password(password),
         "role": role,
+        "age_confirmed": age_confirmed,
     }
     if _KEY_COLUMN.type.python_type is str:
         values[_KEY] = str(uuid4())

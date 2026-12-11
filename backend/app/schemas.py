@@ -30,3 +30,17 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class SignupRequest(ApiModel):
+    email: str
+    username: str
+    password: str
+    age_confirmed: bool
+
+
+class SignupResponse(ApiModel):
+    id: str
+    email: str
+    username: str
+    verification_email_sent: bool = True
