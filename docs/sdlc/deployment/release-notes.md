@@ -3,6 +3,16 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## cc02a890a3d3 — 2026-12-11
+
+**Commit:** `cc02a89`
+
+**Delivered:**
+- US-009: Upload a photo with a caption
+- US-011: Delete my own photo
+- US-013: View my home feed newest first
+- US-017: Search for users by username or name
+
 ## 77e907620ae2 — 2026-12-11
 
 **Commit:** `77e9076`
