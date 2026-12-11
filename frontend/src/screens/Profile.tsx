@@ -290,6 +290,37 @@ export default function Screen() {
   const [confirmText, setConfirmText] = React.useState("");
   const [deleted, setDeleted] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [sessionValid, setSessionValid] = React.useState(false);
+
+  // AC-012 / AC-013: the session may have expired, been logged out elsewhere, or the
+  // account may have been deactivated/banned since it was issued. The profile is
+  // protected content, so it is checked against the API on load and never shown until
+  // that check comes back good; a session that no longer works sends the user to sign
+  // in again instead.
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { response } = await api.GET("/auth/me");
+        if (cancelled) return;
+        if (response.status === 200) {
+          setSessionValid(true);
+        } else {
+          clearSessionToken();
+          navigate("auth");
+        }
+      } catch {
+        if (!cancelled) {
+          clearSessionToken();
+          navigate("auth");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const tUp = React.useRef(null);
   const tSess = React.useRef(null);
@@ -473,6 +504,10 @@ export default function Screen() {
       {children}
     </div>
   );
+
+  if (!sessionValid) {
+    return shell(null);
+  }
 
   if (deleted) {
     return shell(
