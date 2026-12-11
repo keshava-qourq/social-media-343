@@ -19,6 +19,16 @@ _No test steps recorded._
 
 | Step | Status | Ticket | Finished |
 |---|---|---|---|
+| write_tests | skipped | US-027 | 2026-12-11 |
+
+### Sprint —
+
+_No test steps recorded._
+
+### Sprint 6
+
+| Step | Status | Ticket | Finished |
+|---|---|---|---|
 | write_tests | succeeded | US-023 | 2026-12-11 |
 | write_tests | succeeded | US-024 | 2026-12-11 |
 | write_tests | succeeded | US-025 | 2026-12-11 |
