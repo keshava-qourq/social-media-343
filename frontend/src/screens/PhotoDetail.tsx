@@ -7,6 +7,7 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm } from "@/blocks";
+import { api } from "@/api/client";
 
 const {
   Button,
@@ -186,6 +187,8 @@ export default function Screen() {
   const [draft, setDraft] = React.useState("");
   const [draftError, setDraftError] = React.useState("");
   const [confirm, setConfirm] = React.useState(null);
+  const [deleteBusy, setDeleteBusy] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [report, setReport] = React.useState(null);
   const [reported, setReported] = React.useState(["comment:c-3103"]);
   const [toast, setToast] = React.useState("");
@@ -220,6 +223,7 @@ export default function Screen() {
     const onKey = (e) => {
       if (e.key === "Escape") {
         setConfirm(null);
+        setDeleteError("");
         setReport(null);
       }
     };
@@ -264,19 +268,39 @@ export default function Screen() {
     setToast("Comment posted.");
   };
 
-  const runConfirm = () => {
+  // AC-025: deleting a photo you own calls DELETE /photos/{id}; once the API confirms
+  // it, the photo and its stored versions are removed and it no longer appears on the
+  // profile or in any feed. AC-026: this action is only ever offered to the owner (the
+  // "Delete photo" button above is rendered only when `photo.mine` is true).
+  const runConfirm = async () => {
     if (!confirm) return;
     if (confirm.kind === "photo") {
-      setPhotos((list) => list.map((p) => (p.id === confirm.id ? { ...p, removed: true } : p)));
-      setToast("Photo deleted. The display and thumbnail versions were removed from storage.");
+      setDeleteBusy(true);
+      setDeleteError("");
+      try {
+        const { response } = await api.DELETE("/photos/{id}", {
+          params: { path: { id: confirm.id } },
+        });
+        if (response.status === 200) {
+          setPhotos((list) => list.map((p) => (p.id === confirm.id ? { ...p, removed: true } : p)));
+          setToast("Photo deleted. The display and thumbnail versions were removed from storage.");
+          setConfirm(null);
+        } else {
+          setDeleteError("That photo could not be deleted. Try again.");
+        }
+      } catch {
+        setDeleteError("That photo could not be deleted. Try again.");
+      } finally {
+        setDeleteBusy(false);
+      }
     } else {
       setCommentMap((m) => ({
         ...m,
         [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id),
       }));
       setToast("Comment deleted.");
+      setConfirm(null);
     }
-    setConfirm(null);
   };
 
   const sendReport = (values) => {
@@ -378,7 +402,10 @@ export default function Screen() {
                     backgroundColor: "transparent",
                     color: brand.primaryColor,
                   }}
-                  onClick={() => setConfirm({ kind: "photo", id: photo.id })}
+                  onClick={() => {
+                    setDeleteError("");
+                    setConfirm({ kind: "photo", id: photo.id });
+                  }}
                 >
                   <Trash size={14} aria-hidden="true" /> Delete photo
                 </Button>
@@ -419,20 +446,38 @@ export default function Screen() {
                   ? "The display and thumbnail versions are removed from storage, and the photo leaves your profile and every feed. This can't be undone."
                   : "It disappears from this photo for everyone who reads the comments."}
               </p>
+              {confirm.kind === "photo" && deleteError && (
+                <p
+                  role="alert"
+                  className="mt-[6px] flex items-start gap-[6px]"
+                  style={{ fontSize: "12px", color: brand.primaryColor }}
+                >
+                  <AlertCircle size={13} aria-hidden="true" /> {deleteError}
+                </p>
+              )}
               <div className="mt-[12px] flex gap-[8px]">
                 <Button
                   className="sm343-focus sm343-tap"
                   style={primaryBtn}
                   onClick={runConfirm}
+                  disabled={confirm.kind === "photo" && deleteBusy}
                   autoFocus
                 >
-                  {confirm.kind === "photo" ? "Delete photo" : "Delete comment"}
+                  {confirm.kind === "photo"
+                    ? deleteBusy
+                      ? "Deleting…"
+                      : "Delete photo"
+                    : "Delete comment"}
                 </Button>
                 <Button
                   variant="ghost"
                   className="sm343-focus sm343-tap"
                   style={{ borderRadius: "8px", color: brand.neutralColor }}
-                  onClick={() => setConfirm(null)}
+                  disabled={confirm.kind === "photo" && deleteBusy}
+                  onClick={() => {
+                    setConfirm(null);
+                    setDeleteError("");
+                  }}
                 >
                   Keep it
                 </Button>
@@ -851,6 +896,7 @@ export default function Screen() {
                       setDraftError("");
                       setReport(null);
                       setConfirm(null);
+                      setDeleteError("");
                     }}
                   />
                 </li>

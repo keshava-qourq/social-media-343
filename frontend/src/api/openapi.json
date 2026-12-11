@@ -441,6 +441,59 @@
         ]
       }
     },
+    "/photos/{id}": {
+      "delete": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Delete Photo",
+        "operationId": "delete_photo_photos__id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletePhotoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "403": {
+            "description": "You can only delete your own photos."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/profile": {
       "patch": {
         "tags": [
@@ -904,6 +957,25 @@
         "type": "object",
         "title": "DeleteAccountResponse",
         "description": "What DELETE /me returns once the account, profile, photos and personal data are\nremoved or anonymised and the caller's sessions are revoked (AC-014)."
+      },
+      "DeletePhotoResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DeletePhotoResponse",
+        "description": "What DELETE /photos/{id} returns once the photo and its stored versions are\nremoved (AC-025)."
       },
       "FollowResponse": {
         "properties": {

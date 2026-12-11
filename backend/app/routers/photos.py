@@ -17,9 +17,10 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_user
 from app.database import get_db
-from app.errors import CAPTION_TOO_LONG, INVALID_PHOTO_FILE
+from app.errors import CAPTION_TOO_LONG, INVALID_PHOTO_FILE, PHOTO_NOT_FOUND, PHOTO_NOT_OWNED
 from app.models import User
-from app.schemas import PhotoUploadResponse
+from app.schemas import DeletePhotoResponse, PhotoUploadResponse
+from app.services import delete_photo as delete_photo_service
 from app.services import upload_photo as upload_photo_service
 
 router = APIRouter(tags=["Photos"])
@@ -50,3 +51,20 @@ async def upload_photo(
     )
     session.commit()
     return PhotoUploadResponse(id=new_photo.id, status=new_photo.status)
+
+
+@router.delete(
+    "/photos/{id}",
+    responses={
+        PHOTO_NOT_FOUND[0]: {"description": PHOTO_NOT_FOUND[1]},
+        PHOTO_NOT_OWNED[0]: {"description": PHOTO_NOT_OWNED[1]},
+    },
+)
+def delete_photo(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> DeletePhotoResponse:
+    delete_photo_service(session, user, id)
+    session.commit()
+    return DeletePhotoResponse(id=id, deleted=True)

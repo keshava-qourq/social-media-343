@@ -115,6 +115,8 @@ export default function Screen() {
   const [up, setUp] = React.useState({ file: null, caption: "", errFile: "", errCaption: "" });
   const [busy, setBusy] = React.useState(false);
   const [pending, setPending] = React.useState(null);
+  const [deletingPhoto, setDeletingPhoto] = React.useState(false);
+  const [deletePhotoError, setDeletePhotoError] = React.useState("");
   const [edit, setEdit] = React.useState({
     name: "",
     bio: "",
@@ -370,13 +372,32 @@ export default function Screen() {
     }
   };
 
-  const confirmDeletePhoto = () => {
-    setPhotos((prev) => prev.filter((x) => x.id !== pending.id));
-    setNotice({
-      kind: "ok",
-      text: "Deleted “" + pending.caption + "”. It is off your profile and out of every feed.",
-    });
-    setPending(null);
+  // AC-025: deleting a photo you own calls DELETE /photos/{id}; once the API confirms
+  // it, the photo and its stored versions are gone and it no longer appears on this
+  // profile. AC-026: this action is only ever offered for your own photos (the actions
+  // list passed to the grid below is `undefined` when `own` is false).
+  const confirmDeletePhoto = async () => {
+    setDeletingPhoto(true);
+    setDeletePhotoError("");
+    try {
+      const { response } = await api.DELETE("/photos/{id}", {
+        params: { path: { id: pending.id } },
+      });
+      if (response.status === 200) {
+        setPhotos((prev) => prev.filter((x) => x.id !== pending.id));
+        setNotice({
+          kind: "ok",
+          text: "Deleted “" + pending.caption + "”. It is off your profile and out of every feed.",
+        });
+        setPending(null);
+      } else {
+        setDeletePhotoError("That photo could not be deleted. Try again.");
+      }
+    } catch {
+      setDeletePhotoError("That photo could not be deleted. Try again.");
+    } finally {
+      setDeletingPhoto(false);
+    }
   };
 
   // AC-018 / AC-019: saving validates the bio length (and, if a new avatar was picked,
@@ -889,7 +910,10 @@ export default function Screen() {
               aria-label="Confirm photo deletion"
               tabIndex={-1}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setPending(null);
+                if (e.key === "Escape") {
+                  setPending(null);
+                  setDeletePhotoError("");
+                }
               }}
               className="pf-in"
               style={{
@@ -904,19 +928,29 @@ export default function Screen() {
                 Delete “{pending.caption}”? The original, display and thumbnail files are removed
                 from storage and the photo leaves every feed. This cannot be undone.
               </p>
+              {deletePhotoError ? (
+                <p role="alert" style={{ fontSize: "12px", fontWeight: 600, marginTop: "8px" }}>
+                  {deletePhotoError}
+                </p>
+              ) : null}
               <div className="flex gap-[8px]" style={{ marginTop: "10px" }}>
                 <Button
                   className="min-h-[44px] px-[14px]"
-                  style={primaryBtn}
+                  style={{ ...primaryBtn, opacity: deletingPhoto ? 0.7 : 1 }}
+                  disabled={deletingPhoto}
                   onClick={confirmDeletePhoto}
                 >
-                  Delete photo
+                  {deletingPhoto ? "Deleting…" : "Delete photo"}
                 </Button>
                 <Button
                   variant="ghost"
                   className="min-h-[44px] px-[14px]"
                   style={quietBtn}
-                  onClick={() => setPending(null)}
+                  disabled={deletingPhoto}
+                  onClick={() => {
+                    setPending(null);
+                    setDeletePhotoError("");
+                  }}
                 >
                   Keep it
                 </Button>
@@ -947,7 +981,10 @@ export default function Screen() {
             onItemClick={() => navigate("photo-detail")}
             actions={own ? [{ key: "delete", label: "Delete" }] : undefined}
             onAction={(key, item) => {
-              if (key === "delete") setPending({ id: item.id, caption: item.title });
+              if (key === "delete") {
+                setPending({ id: item.id, caption: item.title });
+                setDeletePhotoError("");
+              }
             }}
           />
         </section>

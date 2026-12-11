@@ -167,6 +167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Photo */
+        delete: operations["delete_photo_photos__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/profile": {
         parameters: {
             query?: never;
@@ -378,6 +395,20 @@ export interface components {
          *     removed or anonymised and the caller's sessions are revoked (AC-014).
          */
         DeleteAccountResponse: {
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+        };
+        /**
+         * DeletePhotoResponse
+         * @description What DELETE /photos/{id} returns once the photo and its stored versions are
+         *     removed (AC-025).
+         */
+        DeletePhotoResponse: {
+            /** Id */
+            id: string;
             /**
              * Deleted
              * @default true
@@ -971,6 +1002,51 @@ export interface operations {
             };
             /** @description Caption must be 2200 characters or fewer. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_photo_photos__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletePhotoResponse"];
+                };
+            };
+            /** @description You can only delete your own photos. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such photo. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

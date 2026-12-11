@@ -41,6 +41,8 @@ from app.errors import (
     INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
     PHOTO_MAX_SIZE_MB,
+    PHOTO_NOT_FOUND,
+    PHOTO_NOT_OWNED,
     RESET_LINK_EXPIRED,
     UNSUPPORTED_AVATAR_TYPE,
     USER_NOT_FOUND,
@@ -573,3 +575,20 @@ def upload_photo(
     session.add(photo)
     session.flush()
     return photo
+
+
+def delete_photo(session: Session, user: User, photo_id: str) -> None:
+    """Delete `photo_id` and its stored versions, behind DELETE /photos/{id} (AC-025).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted),
+    and PHOTO_NOT_OWNED when `user` is not its owner (AC-026): the photo is removed
+    either way only on success, so it stops appearing on the owner's profile and in any
+    follower's feed.
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    if photo.user_id != user.id:
+        raise HTTPException(*PHOTO_NOT_OWNED)
+    session.delete(photo)
+    session.flush()

@@ -698,6 +698,95 @@ describe("Profile - photo upload (AC-020, AC-021, AC-022)", () => {
   });
 });
 
+async function openDeletePhotoFlow() {
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /^Delete / })).toBeInTheDocument();
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^Delete / }));
+}
+
+describe("Profile - delete own photo (AC-025, AC-026)", () => {
+  beforeEach(() => {
+    deleteMock.mockReset();
+  });
+
+  it("[AC-025] calls DELETE /photos/{id} and removes the photo from the grid on success", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      photos: [
+        {
+          id: "p-918",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
+        },
+      ],
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "p-918", deleted: true },
+      response: { status: 200 },
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    await openDeletePhotoFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Deleted .* It is off your profile and out of every feed\./),
+      ).toBeInTheDocument();
+    });
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/photos/{id}",
+      expect.objectContaining({ params: { path: { id: "p-918" } } }),
+    );
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("[AC-025] keeps the photo and shows an error when the delete call fails", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      photos: [
+        {
+          id: "p-918",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
+        },
+      ],
+    });
+    deleteMock.mockRejectedValue(new Error("network down"));
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    await openDeletePhotoFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("That photo could not be deleted. Try again.")).toBeInTheDocument();
+    });
+    expect(document.querySelectorAll("img")).toHaveLength(1);
+  });
+
+  it("[AC-026] offers no delete action on another user's photos", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("@lina.ferraro")).toBeInTheDocument();
+    });
+
+    await openOtherProfile();
+
+    expect(screen.queryByRole("button", { name: /^Delete / })).not.toBeInTheDocument();
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("Profile - privacy policy and age notice (AC-015)", () => {
   it("[AC-015] lets the user read the privacy policy from account settings", async () => {
     setSessionToken(`tok_${crypto.randomUUID()}`);

@@ -72,3 +72,11 @@ CAPTION_TOO_LONG = (
     status.HTTP_400_BAD_REQUEST,
     f"Caption must be {CAPTION_MAX_LENGTH} characters or fewer.",
 )
+PHOTO_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such photo.",
+)
+PHOTO_NOT_OWNED = (
+    status.HTTP_403_FORBIDDEN,
+    "You can only delete your own photos.",
+)

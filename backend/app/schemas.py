@@ -156,6 +156,14 @@ class PhotoUploadResponse(ApiModel):
     status: str = "processing"
 
 
+class DeletePhotoResponse(ApiModel):
+    """What DELETE /photos/{id} returns once the photo and its stored versions are
+    removed (AC-025)."""
+
+    id: str
+    deleted: bool = True
+
+
 class FollowResponse(ApiModel):
     """What POST /users/{username}/follow returns (AC-027). Following your own username
     is a no-op (AC-029): `following` reads false and no relationship is created."""
