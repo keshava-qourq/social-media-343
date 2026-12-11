@@ -54,6 +54,114 @@ const CSS = `
 }
 `;
 
+// Defined once at module scope (not inside Screen's render) so React keeps the same
+// component identity across renders: an input nested inside a function that is redefined
+// on every render is a new element type each time, which makes React unmount and remount
+// it - and any element it contains - dropping focus and the in-progress keystroke (AC-057).
+function Field({ id, label, hint, error, children }) {
+  return (
+    <div style={{ display: "grid", gap: "6px" }}>
+      <Lbl htmlFor={id} className="text-[12px] font-semibold" style={{ color: brand.primaryColor }}>
+        {label}
+      </Lbl>
+      {hint ? (
+        <p className="text-[11px] leading-[1.5]" style={{ color: brand.neutralColor }}>
+          {hint}
+        </p>
+      ) : null}
+      {children}
+      {error ? (
+        <p
+          id={id + "-error"}
+          className="flex items-start gap-[6px] text-[12px] font-medium leading-[1.5]"
+          style={{ color: brand.primaryColor }}
+        >
+          <AlertIcon className="mt-[2px] h-[13px] w-[13px] shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Notice({ active, onDismiss }) {
+  if (!active) return null;
+  const NIcon = active.Icon;
+  const muted = { color: brand.neutralColor };
+  return (
+    <div
+      className="gl-enter flex items-start gap-[10px] rounded-[8px] p-[12px]"
+      role="status"
+      aria-live="polite"
+      style={{ backgroundColor: "rgba(125,114,96,0.16)", boxShadow: "var(--gl-ring)" }}
+    >
+      <NIcon className="mt-[1px] h-[14px] w-[14px] shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[12px] font-semibold">{active.word}</p>
+        <p className="mt-[6px] text-[12px] leading-[1.55]" style={muted}>
+          {active.text}
+        </p>
+        {active.action ? (
+          <button
+            type="button"
+            onClick={active.action.on}
+            className="gl-focus gl-quiet mt-[10px] rounded-[8px] px-[10px] py-[8px] text-[12px] font-semibold"
+            style={{
+              color: brand.primaryColor,
+              backgroundColor: "rgba(255,255,255,0.6)",
+              boxShadow: "var(--gl-ring)",
+            }}
+          >
+            {active.action.label}
+          </button>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss this message"
+        className="gl-focus gl-quiet -mr-[6px] -mt-[6px] flex h-[44px] w-[44px] items-center justify-center rounded-[8px]"
+        style={muted}
+      >
+        <CloseIcon className="h-[14px] w-[14px]" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+const primaryStyle = {
+  width: "100%",
+  height: "44px",
+  fontSize: "13px",
+  fontWeight: 600,
+  borderRadius: "8px",
+  backgroundColor: brand.primaryColor,
+  color: brand.backgroundColor,
+  border: "none",
+};
+
+function SubmitButton({ busy, label, loading }) {
+  return (
+    <Btn type="submit" disabled={busy} className="gl-primary gl-focus" style={primaryStyle}>
+      {busy ? loading : label}
+    </Btn>
+  );
+}
+
+function BackRow({ label, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="gl-focus gl-quiet flex h-[44px] items-center gap-[6px] rounded-[8px] text-[12px] font-semibold"
+      style={{ color: brand.neutralColor }}
+    >
+      <BackIcon className="h-[13px] w-[13px]" aria-hidden="true" />
+      {label}
+    </button>
+  );
+}
+
 export default function Screen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -165,17 +273,6 @@ export default function Screen() {
     boxShadow: "var(--gl-ring)",
     fontVariantNumeric: "tabular-nums",
   };
-  const primaryStyle = {
-    width: "100%",
-    height: "44px",
-    fontSize: "13px",
-    fontWeight: 600,
-    borderRadius: "8px",
-    backgroundColor: brand.primaryColor,
-    color: brand.backgroundColor,
-    border: "none",
-  };
-
   const go = (next) => {
     setErrors({});
     setFormError("");
@@ -378,30 +475,6 @@ export default function Screen() {
     }
   };
 
-  const Field = ({ id, label, hint, error, children }) => (
-    <div style={{ display: "grid", gap: "6px" }}>
-      <Lbl htmlFor={id} className="text-[12px] font-semibold" style={{ color: brand.primaryColor }}>
-        {label}
-      </Lbl>
-      {hint ? (
-        <p className="text-[11px] leading-[1.5]" style={muted}>
-          {hint}
-        </p>
-      ) : null}
-      {children}
-      {error ? (
-        <p
-          id={id + "-error"}
-          className="flex items-start gap-[6px] text-[12px] font-medium leading-[1.5]"
-          style={{ color: brand.primaryColor }}
-        >
-          <AlertIcon className="mt-[2px] h-[13px] w-[13px] shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </p>
-      ) : null}
-    </div>
-  );
-
   const noticeCopy = {
     "link-expired": {
       Icon: AlertIcon,
@@ -452,50 +525,6 @@ export default function Screen() {
   };
   const active = notice ? noticeCopy[notice.kind] : null;
 
-  const Notice = () => {
-    if (!active) return null;
-    const NIcon = active.Icon;
-    return (
-      <div
-        className="gl-enter flex items-start gap-[10px] rounded-[8px] p-[12px]"
-        role="status"
-        aria-live="polite"
-        style={{ backgroundColor: "rgba(125,114,96,0.16)", boxShadow: "var(--gl-ring)" }}
-      >
-        <NIcon className="mt-[1px] h-[14px] w-[14px] shrink-0" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-semibold">{active.word}</p>
-          <p className="mt-[6px] text-[12px] leading-[1.55]" style={muted}>
-            {active.text}
-          </p>
-          {active.action ? (
-            <button
-              type="button"
-              onClick={active.action.on}
-              className="gl-focus gl-quiet mt-[10px] rounded-[8px] px-[10px] py-[8px] text-[12px] font-semibold"
-              style={{
-                color: brand.primaryColor,
-                backgroundColor: "rgba(255,255,255,0.6)",
-                boxShadow: "var(--gl-ring)",
-              }}
-            >
-              {active.action.label}
-            </button>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={() => setNotice(null)}
-          aria-label="Dismiss this message"
-          className="gl-focus gl-quiet -mr-[6px] -mt-[6px] flex h-[44px] w-[44px] items-center justify-center rounded-[8px]"
-          style={muted}
-        >
-          <CloseIcon className="h-[14px] w-[14px]" aria-hidden="true" />
-        </button>
-      </div>
-    );
-  };
-
   const titles = {
     signin: ["Sign in to Grainline", "Your feed, in the order things were posted."],
     signup: ["Create your account", "Free, 13 and over, no algorithm sorting your photos."],
@@ -511,24 +540,6 @@ export default function Screen() {
     ],
   };
   const [title, sub] = titles[mode];
-
-  const SubmitButton = ({ label, loading }) => (
-    <Btn type="submit" disabled={busy} className="gl-primary gl-focus" style={primaryStyle}>
-      {busy ? loading : label}
-    </Btn>
-  );
-
-  const backRow = (label, to) => (
-    <button
-      type="button"
-      onClick={() => go(to)}
-      className="gl-focus gl-quiet flex h-[44px] items-center gap-[6px] rounded-[8px] text-[12px] font-semibold"
-      style={muted}
-    >
-      <BackIcon className="h-[13px] w-[13px]" aria-hidden="true" />
-      {label}
-    </button>
-  );
 
   return (
     <div className="min-h-screen w-full" style={vars}>
@@ -656,7 +667,7 @@ export default function Screen() {
             </p>
 
             <div className="mt-[14px] space-y-[14px]">
-              <Notice />
+              <Notice active={active} onDismiss={() => setNotice(null)} />
 
               <div
                 className="rounded-[8px] p-[22px]"
@@ -714,7 +725,7 @@ export default function Screen() {
                         onChange={(e) => setSignin({ ...signin, password: e.target.value })}
                       />
                     </Field>
-                    <SubmitButton label="Sign in" loading="Signing in..." />
+                    <SubmitButton busy={busy} label="Sign in" loading="Signing in..." />
                     <button
                       type="button"
                       onClick={() => {
@@ -841,7 +852,11 @@ export default function Screen() {
                       buttonStyle={{ color: brand.primaryColor }}
                       textStyle={{ marginTop: "8px" }}
                     />
-                    <SubmitButton label="Create account" loading="Creating account..." />
+                    <SubmitButton
+                      busy={busy}
+                      label="Create account"
+                      loading="Creating account..."
+                    />
                   </form>
                 )}
 
@@ -964,8 +979,8 @@ export default function Screen() {
                         onChange={(e) => setResendEmail(e.target.value)}
                       />
                     </Field>
-                    <SubmitButton label="Send verification link" loading="Sending..." />
-                    {backRow("Back to sign in", "signin")}
+                    <SubmitButton busy={busy} label="Send verification link" loading="Sending..." />
+                    <BackRow label="Back to sign in" onClick={() => go("signin")} />
                   </form>
                 )}
 
@@ -989,8 +1004,12 @@ export default function Screen() {
                         onChange={(e) => setForgotEmail(e.target.value)}
                       />
                     </Field>
-                    <SubmitButton label="Email me a reset link" loading="Sending link..." />
-                    {backRow("Back to sign in", "signin")}
+                    <SubmitButton
+                      busy={busy}
+                      label="Email me a reset link"
+                      loading="Sending link..."
+                    />
+                    <BackRow label="Back to sign in" onClick={() => go("signin")} />
                   </form>
                 )}
 
@@ -1013,7 +1032,7 @@ export default function Screen() {
                       >
                         Send to another address
                       </button>
-                      {backRow("Back to sign in", "signin")}
+                      <BackRow label="Back to sign in" onClick={() => go("signin")} />
                     </div>
                   </div>
                 )}
@@ -1051,8 +1070,12 @@ export default function Screen() {
                         onChange={(e) => setNewPass({ ...newPass, confirm: e.target.value })}
                       />
                     </Field>
-                    <SubmitButton label="Save new password" loading="Saving password..." />
-                    {backRow("Back to sign in", "signin")}
+                    <SubmitButton
+                      busy={busy}
+                      label="Save new password"
+                      loading="Saving password..."
+                    />
+                    <BackRow label="Back to sign in" onClick={() => go("signin")} />
                   </form>
                 )}
               </div>

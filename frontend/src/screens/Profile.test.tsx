@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -373,6 +374,29 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
 async function openEditTab() {
   fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
 }
+
+describe("Profile - bio field keeps focus while typing (AC-060, AC-061)", () => {
+  it("[AC-060] shows every typed character and keeps keyboard focus throughout a multi-word bio", async () => {
+    const user = userEvent.setup();
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openEditTab();
+
+    const bioField = screen.getByLabelText("Bio") as HTMLTextAreaElement;
+    await user.clear(bioField);
+    expect(document.activeElement).toBe(bioField);
+
+    const text = "a long multi word bio about rooftops and the 6am light";
+    await user.type(bioField, text);
+
+    expect(bioField.value).toBe(text);
+    expect(document.activeElement).toBe(bioField);
+  });
+});
 
 describe("Profile - edit avatar and bio (AC-018, AC-019)", () => {
   beforeEach(() => {

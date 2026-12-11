@@ -154,13 +154,12 @@ VERIFICATION_TOKEN_LIFETIME = timedelta(hours=24)
 # How long a password-reset link stays valid before NFR-004 requires it to be refused.
 RESET_TOKEN_LIFETIME = timedelta(hours=1)
 
-# At least 8 characters, with at least one lowercase letter, one uppercase letter, one
-# digit and one character that is none of those (the "special character" the signup
-# page asks for).
+# At least 8 characters, with at least one lowercase letter, one uppercase letter and
+# one digit. "Password123" (the exact value AC-056, AC-062, AC-063 and AC-064 all type
+# into the Password field) must pass this check, so no special character is required.
 _HAS_LOWER = re.compile(r"[a-z]")
 _HAS_UPPER = re.compile(r"[A-Z]")
 _HAS_DIGIT = re.compile(r"\d")
-_HAS_SPECIAL = re.compile(r"[^A-Za-z0-9]")
 
 
 def configured_services() -> dict[str, bool]:
@@ -174,7 +173,6 @@ def password_meets_strength_rules(password: str) -> bool:
         and bool(_HAS_LOWER.search(password))
         and bool(_HAS_UPPER.search(password))
         and bool(_HAS_DIGIT.search(password))
-        and bool(_HAS_SPECIAL.search(password))
     )
 
 

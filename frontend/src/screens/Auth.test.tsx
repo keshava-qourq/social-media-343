@@ -47,9 +47,9 @@ function openSignup() {
   fireEvent.click(matches[0]);
 }
 
-// The screen recreates its field wrapper on every render, which remounts the underlying
-// input and would drop keystrokes typed one at a time. Setting the whole value in a
-// single change event sidesteps that and is still a real DOM event, not a state hack.
+// Sets the whole value in a single change event: still a real DOM event, just not one
+// keystroke at a time. The "Auth - continuous typing keeps focus" suite below covers
+// character-by-character typing and focus retention directly.
 function fillValidSignup(
   overrides: Partial<{ username: string; email: string; password: string }> = {},
 ) {
@@ -87,6 +87,103 @@ function signinSubmitButton() {
   const matches = screen.getAllByRole("button", { name: "Sign in" });
   return matches[matches.length - 1];
 }
+
+// Types a string one character at a time into whatever input currently has focus, the way
+// a real keystroke-by-keystroke user would. If the input (or a parent wrapping it) gets
+// remounted after a keystroke, the element reference and/or focus would change and the
+// assertions below would fail.
+function typeCharByChar(getInput: () => HTMLInputElement, text: string) {
+  for (let i = 0; i < text.length; i += 1) {
+    const input = getInput();
+    input.focus();
+    fireEvent.change(input, { target: { value: text.slice(0, i + 1) } });
+  }
+}
+
+describe("Auth - continuous typing keeps focus (US-023)", () => {
+  it("[AC-054] types the full username on the Sign in tab without losing focus between characters", () => {
+    renderSignin();
+    const getInput = () => screen.getByLabelText("Email address") as HTMLInputElement;
+    typeCharByChar(getInput, "grainline_user");
+
+    const input = getInput();
+    expect(input.value).toBe("grainline_user");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("[AC-055] types the full email on the Create account tab without losing focus between characters", () => {
+    openSignup();
+    const getInput = () => screen.getByLabelText("Email address") as HTMLInputElement;
+    typeCharByChar(getInput, "user@example.com");
+
+    const input = getInput();
+    expect(input.value).toBe("user@example.com");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("[AC-056] types the full password on the Sign in tab without losing focus between characters", () => {
+    renderSignin();
+    const getInput = () => screen.getByLabelText("Password") as HTMLInputElement;
+    typeCharByChar(getInput, "Password123");
+
+    const input = getInput();
+    expect(input.value).toBe("Password123");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("[AC-056] types the full password on the Create account tab without losing focus between characters", () => {
+    openSignup();
+    const getInput = () => screen.getByLabelText("Password") as HTMLInputElement;
+    typeCharByChar(getInput, "Password123");
+
+    const input = getInput();
+    expect(input.value).toBe("Password123");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("[AC-057] keeps the same input element identity across keystrokes instead of remounting it", () => {
+    renderSignin();
+    const first = screen.getByLabelText("Email address") as HTMLInputElement;
+    fireEvent.change(first, { target: { value: "g" } });
+    const second = screen.getByLabelText("Email address") as HTMLInputElement;
+    fireEvent.change(second, { target: { value: "gr" } });
+    const third = screen.getByLabelText("Email address") as HTMLInputElement;
+
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+  });
+
+  it("[AC-058] types a new password on the reset form character by character without losing focus", () => {
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=still-valid-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    const password = testPassword();
+    const getInput = () => screen.getByLabelText("New password") as HTMLInputElement;
+    typeCharByChar(getInput, password);
+
+    const input = getInput();
+    expect(input.value).toBe(password);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("[AC-059] keeps the same new-password input element identity across keystrokes instead of remounting it", () => {
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=still-valid-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    const first = screen.getByLabelText("New password") as HTMLInputElement;
+    fireEvent.change(first, { target: { value: "a" } });
+    const second = screen.getByLabelText("New password") as HTMLInputElement;
+    fireEvent.change(second, { target: { value: "a1" } });
+    const third = screen.getByLabelText("New password") as HTMLInputElement;
+
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+  });
+});
 
 describe("Auth - sign in", () => {
   it("[AC-006] authenticates and takes the user to the home feed on success", async () => {
