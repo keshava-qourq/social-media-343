@@ -152,6 +152,37 @@ describe("Auth - continuous typing keeps focus (US-023)", () => {
     expect(second).toBe(first);
     expect(third).toBe(first);
   });
+
+  it("[AC-058] types a new password on the reset form character by character without losing focus", () => {
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=still-valid-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    const password = testPassword();
+    const getInput = () => screen.getByLabelText("New password") as HTMLInputElement;
+    typeCharByChar(getInput, password);
+
+    const input = getInput();
+    expect(input.value).toBe(password);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("[AC-059] keeps the same new-password input element identity across keystrokes instead of remounting it", () => {
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=still-valid-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    const first = screen.getByLabelText("New password") as HTMLInputElement;
+    fireEvent.change(first, { target: { value: "a" } });
+    const second = screen.getByLabelText("New password") as HTMLInputElement;
+    fireEvent.change(second, { target: { value: "a1" } });
+    const third = screen.getByLabelText("New password") as HTMLInputElement;
+
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+  });
 });
 
 describe("Auth - sign in", () => {
