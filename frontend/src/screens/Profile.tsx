@@ -107,6 +107,8 @@ export default function Screen() {
   const [photos, setPhotos] = React.useState([]);
   const [photosState, setPhotosState] = React.useState("loading");
   const [followState, setFollowState] = React.useState({});
+  const [followBusy, setFollowBusy] = React.useState(false);
+  const [followError, setFollowError] = React.useState("");
   const [tab, setTab] = React.useState("photos");
   const [notice, setNotice] = React.useState(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
@@ -258,11 +260,49 @@ export default function Screen() {
     image: ph.thumbnail_url || undefined,
   }));
 
-  const toggleFollow = () => {
-    setFollowState((prev) => ({ ...prev, [view]: !isFollowing }));
-    setProfile((prev) =>
-      prev ? { ...prev, follower_count: prev.follower_count + (isFollowing ? -1 : 1) } : prev,
-    );
+  // AC-027 / AC-028: following and unfollowing call the API (never just a local
+  // toggle), and the follower count shown moves only once the API confirms the new
+  // state. AC-029 keeps this control off the viewer's own profile (the button is not
+  // rendered at all for `own`, below).
+  const toggleFollow = async () => {
+    const targetUsername = view;
+    const wasFollowing = isFollowing;
+    setFollowError("");
+    setFollowBusy(true);
+    try {
+      const { data, response } = wasFollowing
+        ? await api.DELETE("/users/{username}/follow", {
+            params: { path: { username: targetUsername } },
+          })
+        : await api.POST("/users/{username}/follow", {
+            params: { path: { username: targetUsername } },
+          });
+      if (response.status === 200 && data) {
+        const nowFollowing = data.following;
+        setFollowState((prev) => ({ ...prev, [targetUsername]: nowFollowing }));
+        if (nowFollowing !== wasFollowing) {
+          setProfile((prev) =>
+            prev && prev.username === targetUsername
+              ? { ...prev, follower_count: prev.follower_count + (nowFollowing ? 1 : -1) }
+              : prev,
+          );
+        }
+      } else {
+        setFollowError(
+          wasFollowing
+            ? "Could not unfollow @" + targetUsername + ". Try again."
+            : "Could not follow @" + targetUsername + ". Try again.",
+        );
+      }
+    } catch {
+      setFollowError(
+        wasFollowing
+          ? "Could not unfollow @" + targetUsername + ". Try again."
+          : "Could not follow @" + targetUsername + ". Try again.",
+      );
+    } finally {
+      setFollowBusy(false);
+    }
   };
 
   const submitUpload = (e) => {
@@ -548,6 +588,7 @@ export default function Screen() {
               setNotice(null);
               setUploadOpen(false);
               setPending(null);
+              setFollowError("");
             }}
             options={KNOWN_USERNAMES.map((k) => ({
               value: k,
@@ -611,8 +652,12 @@ export default function Screen() {
               ) : (
                 <Button
                   className="min-h-[44px] px-[14px]"
-                  style={isFollowing ? quietBtn : primaryBtn}
+                  style={{
+                    ...(isFollowing ? quietBtn : primaryBtn),
+                    opacity: followBusy ? 0.7 : 1,
+                  }}
                   aria-pressed={isFollowing}
+                  disabled={followBusy}
                   onClick={toggleFollow}
                 >
                   {isFollowing ? (
@@ -623,7 +668,11 @@ export default function Screen() {
                   {isFollowing ? " Following" : " Follow"}
                 </Button>
               )}
-              {own ? null : (
+              {own ? null : followError ? (
+                <p role="alert" style={{ fontSize: "11px", color: muted }}>
+                  {followError}
+                </p>
+              ) : (
                 <p style={{ fontSize: "11px", color: muted }}>
                   Only @{p.username} can edit this profile.
                 </p>

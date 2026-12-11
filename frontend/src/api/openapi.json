@@ -204,6 +204,104 @@
         }
       }
     },
+    "/users/{username}/follow": {
+      "post": {
+        "tags": [
+          "Follows"
+        ],
+        "summary": "Follow User",
+        "operationId": "follow_user_users__username__follow_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Follows"
+        ],
+        "summary": "Unfollow User",
+        "operationId": "unfollow_user_users__username__follow_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnfollowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/password/forgot": {
       "post": {
         "tags": [
@@ -664,6 +762,25 @@
         "title": "DeleteAccountResponse",
         "description": "What DELETE /me returns once the account, profile, photos and personal data are\nremoved or anonymised and the caller's sessions are revoked (AC-014)."
       },
+      "FollowResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "following": {
+            "type": "boolean",
+            "title": "Following",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "FollowResponse",
+        "description": "What POST /users/{username}/follow returns (AC-027). Following your own username\nis a no-op (AC-029): `following` reads false and no relationship is created."
+      },
       "ForgotPasswordRequest": {
         "properties": {
           "email": {
@@ -960,6 +1077,25 @@
           "username"
         ],
         "title": "SignupResponse"
+      },
+      "UnfollowResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "following": {
+            "type": "boolean",
+            "title": "Following",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "UnfollowResponse",
+        "description": "What DELETE /users/{username}/follow returns once the follow relationship (if\nany) is removed (AC-028)."
       },
       "UpdateProfileRequest": {
         "properties": {

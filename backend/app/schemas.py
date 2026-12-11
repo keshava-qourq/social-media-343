@@ -145,3 +145,19 @@ class AvatarUploadResponse(ApiModel):
     """What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018)."""
 
     avatar_url: str
+
+
+class FollowResponse(ApiModel):
+    """What POST /users/{username}/follow returns (AC-027). Following your own username
+    is a no-op (AC-029): `following` reads false and no relationship is created."""
+
+    username: str
+    following: bool = True
+
+
+class UnfollowResponse(ApiModel):
+    """What DELETE /users/{username}/follow returns once the follow relationship (if
+    any) is removed (AC-028)."""
+
+    username: str
+    following: bool = False

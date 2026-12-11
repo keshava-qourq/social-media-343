@@ -489,6 +489,119 @@ describe("Profile - edit avatar and bio (AC-018, AC-019)", () => {
   });
 });
 
+async function openOtherProfile() {
+  getMock.mockImplementation(
+    (url: string, options?: { params?: { path?: { username?: string } } }) => {
+      if (url === "/auth/me")
+        return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
+      if (url === "/users/{username}") {
+        return Promise.resolve({
+          data: {
+            username: options?.params?.path?.username,
+            avatar_url: null,
+            bio: "Photographer and archivist.",
+            follower_count: 4061,
+            following_count: 189,
+          },
+          response: { status: 200 },
+        });
+      }
+      if (url === "/users/{username}/photos") {
+        return Promise.resolve({
+          data: { photos: [], next_cursor: null },
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 404 } });
+    },
+  );
+  fireEvent.change(screen.getByLabelText("Open profile"), {
+    target: { value: "mireille.sow" },
+  });
+  await waitFor(() => {
+    expect(screen.getByText("@mireille.sow")).toBeInTheDocument();
+  });
+}
+
+describe("Profile - follow/unfollow (AC-027, AC-028, AC-029)", () => {
+  beforeEach(() => {
+    postMock.mockReset();
+    deleteMock.mockReset();
+  });
+
+  it("[AC-027] following another user calls POST /users/{username}/follow and the follower count increases", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    postMock.mockResolvedValue({
+      data: { username: "mireille.sow", following: true },
+      response: { status: 200 },
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openOtherProfile();
+
+    expect(screen.getByText("4,061")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Following" })).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/users/{username}/follow",
+      expect.objectContaining({ params: { path: { username: "mireille.sow" } } }),
+    );
+    expect(screen.getByText("4,062")).toBeInTheDocument();
+  });
+
+  it("[AC-028] unfollowing a user calls DELETE /users/{username}/follow and the follower count decreases", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    postMock.mockResolvedValue({
+      data: { username: "mireille.sow", following: true },
+      response: { status: 200 },
+    });
+    deleteMock.mockResolvedValue({
+      data: { username: "mireille.sow", following: false },
+      response: { status: 200 },
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openOtherProfile();
+
+    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Following" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Following" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Follow" })).toBeInTheDocument();
+    });
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/users/{username}/follow",
+      expect.objectContaining({ params: { path: { username: "mireille.sow" } } }),
+    );
+    expect(screen.getByText("4,061")).toBeInTheDocument();
+  });
+
+  it("[AC-029] no follow/unfollow action is offered when viewing my own profile", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("@lina.ferraro")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole("button", { name: "Follow" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Following" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Profile - privacy policy and age notice (AC-015)", () => {
   it("[AC-015] lets the user read the privacy policy from account settings", async () => {
     setSessionToken(`tok_${crypto.randomUUID()}`);

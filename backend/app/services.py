@@ -424,6 +424,49 @@ def get_user_photo_page(
     return page, next_cursor
 
 
+def _find_follow(session: Session, *, follower_id: str, followed_id: str) -> Follow | None:
+    return session.scalars(
+        select(Follow).where(Follow.follower_id == follower_id, Follow.followed_id == followed_id)
+    ).first()
+
+
+def follow_user(session: Session, follower: User, username: str) -> tuple[User, bool]:
+    """`follower` follows the user `username` names (AC-027).
+
+    A no-op when `follower` already follows them, or when `username` names `follower`
+    themselves (AC-029): no new row is created either way. Raises USER_NOT_FOUND when
+    there is no such visible user.
+
+    Returns the followed user and whether a new follow relationship was created.
+    """
+    followee = _visible_profile_user(session, username)
+    if followee is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    if followee.id == follower.id:
+        return followee, False
+    if _find_follow(session, follower_id=follower.id, followed_id=followee.id) is not None:
+        return followee, False
+    session.add(Follow(id=str(uuid4()), follower_id=follower.id, followed_id=followee.id))
+    session.flush()
+    return followee, True
+
+
+def unfollow_user(session: Session, follower: User, username: str) -> User:
+    """`follower` no longer follows the user `username` names (AC-028).
+
+    A no-op when `follower` does not currently follow them. Raises USER_NOT_FOUND when
+    there is no such visible user.
+    """
+    followee = _visible_profile_user(session, username)
+    if followee is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    existing = _find_follow(session, follower_id=follower.id, followed_id=followee.id)
+    if existing is not None:
+        session.delete(existing)
+        session.flush()
+    return followee
+
+
 def update_bio(session: Session, user: User, bio: str) -> User:
     """Set `user`'s bio to `bio`, behind PATCH /me/profile (AC-018), or raise
     BIO_TOO_LONG when it exceeds the allowed length (AC-019), leaving the previous bio

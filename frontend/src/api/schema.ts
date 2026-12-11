@@ -89,6 +89,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{username}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow User */
+        post: operations["follow_user_users__username__follow_post"];
+        /** Unfollow User */
+        delete: operations["unfollow_user_users__username__follow_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -299,6 +317,20 @@ export interface components {
              */
             deleted: boolean;
         };
+        /**
+         * FollowResponse
+         * @description What POST /users/{username}/follow returns (AC-027). Following your own username
+         *     is a no-op (AC-029): `following` reads false and no relationship is created.
+         */
+        FollowResponse: {
+            /** Username */
+            username: string;
+            /**
+             * Following
+             * @default true
+             */
+            following: boolean;
+        };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
             /** Email */
@@ -444,6 +476,20 @@ export interface components {
              * @default true
              */
             verificationEmailSent: boolean;
+        };
+        /**
+         * UnfollowResponse
+         * @description What DELETE /users/{username}/follow returns once the follow relationship (if
+         *     any) is removed (AC-028).
+         */
+        UnfollowResponse: {
+            /** Username */
+            username: string;
+            /**
+             * Following
+             * @default false
+             */
+            following: boolean;
         };
         /**
          * UpdateProfileRequest
@@ -647,6 +693,82 @@ export interface operations {
             };
             /** @description This verification link is invalid. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_user_users__username__follow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unfollow_user_users__username__follow_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnfollowResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
