@@ -3,6 +3,16 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## ad895e7b7d97 — 2026-12-11
+
+**Commit:** `ad895e7`
+
+**Delivered:**
+- US-023: Fix input focus loss on sign-in and create-account forms
+- US-024: Fix input focus loss on the password reset form
+- US-025: Fix input focus loss on the edit-profile bio field
+- US-026: Automated typing regression test for the auth page
+
 ## 7aa184be147b — 2026-12-11
 
 **Commit:** `7aa184b`
