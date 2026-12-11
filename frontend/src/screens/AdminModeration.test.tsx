@@ -151,6 +151,59 @@ describe("AdminModeration - access denied (AC-051)", () => {
   });
 });
 
+describe("AdminModeration - ban action (AC-052)", () => {
+  it("[AC-052] bans the user by id and shows the banned confirmation", async () => {
+    getMock.mockResolvedValue({ data: { reports: [] }, response: { status: 200 } });
+    postMock.mockResolvedValue({
+      data: { id: "u-42", banned: true, sessionsRevoked: true },
+      response: { status: 200 },
+    });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("The queue is clear")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Ban a user by id"), {
+      target: { value: "u-42" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ban user" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "User u-42 is banned. Their sessions have ended and their profile and photos are hidden.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    expect(postMock).toHaveBeenCalledWith("/admin/users/{user_id}/ban", {
+      params: { path: { user_id: "u-42" } },
+    });
+  });
+
+  it("[AC-052] shows a retry message when the ban fails", async () => {
+    getMock.mockResolvedValue({ data: { reports: [] }, response: { status: 200 } });
+    postMock.mockResolvedValue({ data: null, response: { status: 404 } });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("The queue is clear")).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText("Ban a user by id"), {
+      target: { value: "u-missing" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ban user" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("No user was found with that id.")).toBeInTheDocument();
+    });
+  });
+});
+
 describe("AdminModeration - removing content (AC-050)", () => {
   it("[AC-050] removes the item from the queue and resolves its reports once removal succeeds", async () => {
     getMock.mockResolvedValue({

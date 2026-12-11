@@ -8,7 +8,7 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
-const { Button, Badge, Empty } = UI;
+const { Button, Badge, Empty, Input, Label } = UI;
 const { ChevronDown, Trash, AlertCircle, CheckCircle, X } = Icons;
 
 const HAIR = "rgba(28, 24, 18, 0.13)";
@@ -54,6 +54,12 @@ export default function Screen() {
   const [removeBusy, setRemoveBusy] = React.useState({});
   const [removeError, setRemoveError] = React.useState({});
   const [notice, setNotice] = React.useState("");
+
+  // AC-052: banning a user ends their sessions, blocks login, and hides their profile
+  // and photos from the public. The admin identifies who to ban by user id.
+  const [banUserId, setBanUserId] = React.useState("");
+  const [banBusy, setBanBusy] = React.useState(false);
+  const [banError, setBanError] = React.useState("");
 
   const loadQueue = React.useCallback(async () => {
     setQueueState("loading");
@@ -124,6 +130,37 @@ export default function Screen() {
     }
   };
 
+  // AC-052: ban the user by id, ending their sessions, blocking login and hiding
+  // their profile and photos from the public.
+  const banUser = async (event) => {
+    event.preventDefault();
+    const userId = banUserId.trim();
+    if (!userId) return;
+    setBanBusy(true);
+    setBanError("");
+    try {
+      const { data, response } = await api.POST("/admin/users/{user_id}/ban", {
+        params: { path: { user_id: userId } },
+      });
+      if (response.status === 200 && data) {
+        setBanUserId("");
+        setNotice(
+          "User " +
+            data.id +
+            " is banned. Their sessions have ended and their profile and photos are hidden.",
+        );
+      } else if (response.status === 404) {
+        setBanError("No user was found with that id.");
+      } else {
+        setBanError("That could not be banned. Try again.");
+      }
+    } catch {
+      setBanError("That could not be banned. Try again.");
+    } finally {
+      setBanBusy(false);
+    }
+  };
+
   const openTarget = (item) => {
     navigate(item.targetType === "photo" ? "photo-detail" : "photo-detail");
   };
@@ -180,6 +217,39 @@ export default function Screen() {
           {queueState === "loading" ? "Refreshing" : "Refresh queue"}
         </Button>
       </header>
+
+      <section className="mt-[14px]" style={panelCard}>
+        <form
+          onSubmit={banUser}
+          className="flex flex-wrap items-end gap-[10px] p-[14px]"
+          aria-label="Ban a user"
+        >
+          <div className="min-w-[200px] flex-1">
+            <Label htmlFor="ban-user-id">Ban a user by id</Label>
+            <Input
+              id="ban-user-id"
+              name="ban-user-id"
+              value={banUserId}
+              onChange={(e) => setBanUserId(e.target.value)}
+              placeholder="User id"
+              className="mt-[4px]"
+            />
+          </div>
+          <Button
+            type="submit"
+            className="min-h-[44px]"
+            style={{ backgroundColor: brand.primaryColor }}
+            disabled={banBusy || !banUserId.trim()}
+          >
+            {banBusy ? "Banning…" : "Ban user"}
+          </Button>
+        </form>
+        {banError ? (
+          <p className="px-[14px] pb-[14px]" style={{ fontSize: 12, color: brand.accentColor }}>
+            {banError}
+          </p>
+        ) : null}
+      </section>
 
       {notice ? (
         <div
