@@ -204,6 +204,72 @@
         }
       }
     },
+    "/feed": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Feed",
+        "operationId": "get_feed_feed_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/{username}/follow": {
       "post": {
         "tags": [
@@ -976,6 +1042,96 @@
         ],
         "title": "DeletePhotoResponse",
         "description": "What DELETE /photos/{id} returns once the photo and its stored versions are\nremoved (AC-025)."
+      },
+      "FeedPhoto": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "authorUsername": {
+            "type": "string",
+            "title": "Authorusername"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnailurl"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "commentCount": {
+            "type": "integer",
+            "title": "Commentcount"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authorUsername",
+          "caption",
+          "likeCount",
+          "commentCount",
+          "createdAt"
+        ],
+        "title": "FeedPhoto",
+        "description": "One photo in the caller's home feed (AC-030): a followed user's ready photo with\nthe caption, like count and comment count shown alongside it."
+      },
+      "FeedResponse": {
+        "properties": {
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/FeedPhoto"
+            },
+            "type": "array",
+            "title": "Photos"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "emptyStateMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emptystatemessage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "title": "FeedResponse",
+        "description": "What GET /feed returns: the caller's followed users' ready photos, newest first\n(AC-030), cursor paginated for infinite scroll. When there is nothing to show -\nfollowing no one, or no followed user has posted - `photos` is empty and\n`empty_state_message` carries the prompt to find and follow users (AC-031)."
       },
       "FollowResponse": {
         "properties": {

@@ -49,7 +49,7 @@ from app.errors import (
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import EmailToken, Follow, Photo, User
+from app.models import Comment, EmailToken, Follow, Like, Photo, User
 from app.schemas import SignupRequest
 
 # Photos in this status are shown on a public profile grid (AC-016); any other status
@@ -60,6 +60,11 @@ READY_PHOTO_STATUS = "ready"
 PROCESSING_PHOTO_STATUS = "processing"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
+# How many photos a page of GET /feed returns by default.
+DEFAULT_FEED_PAGE_SIZE = 20
+# Shown in GET /feed's `emptyStateMessage` when the caller follows no one, or no
+# followed user has a ready photo (AC-031).
+EMPTY_FEED_MESSAGE = "Find and follow people to see their photos here."
 
 # Every new account starts with this bio (AC-016/AC-017: a profile always has a bio to
 # show, even one that has just signed up and never called PATCH /me/profile) and a
@@ -446,6 +451,67 @@ def get_user_photo_page(
     page = list(rows[:limit])
     next_cursor = page[-1].id if len(rows) > limit else None
     return page, next_cursor
+
+
+class FeedEntry:
+    """One photo on the caller's home feed (AC-030), with the author's username and the
+    like/comment counts the feed shows alongside it."""
+
+    def __init__(
+        self, photo: Photo, author_username: str, like_count: int, comment_count: int
+    ) -> None:
+        self.photo = photo
+        self.author_username = author_username
+        self.like_count = like_count
+        self.comment_count = comment_count
+
+
+def get_feed_page(
+    session: Session,
+    user: User,
+    *,
+    cursor: str | None,
+    limit: int = DEFAULT_FEED_PAGE_SIZE,
+) -> tuple[list[FeedEntry], str | None]:
+    """A page of the caller's home feed, newest first (AC-030): the ready photos of
+    every user `user` follows, each with its author's username, like count and comment
+    count. An empty list is the empty-state of AC-031, not an error - whether `user`
+    follows no one or follows people who have not posted.
+
+    `cursor` is the `id` of the last photo the caller already has; the page returned
+    starts right after it. Returns the page and the cursor for the next one, or None
+    once there are no more photos.
+    """
+    followed_ids = select(Follow.followed_id).where(Follow.follower_id == user.id)
+    query = (
+        select(Photo, User.username)
+        .join(User, Photo.user_id == User.id)
+        .where(Photo.user_id.in_(followed_ids), Photo.status == READY_PHOTO_STATUS)
+        .order_by(Photo.created_at.desc(), Photo.id.desc())
+    )
+    if cursor:
+        anchor = session.get(Photo, cursor)
+        if anchor is not None:
+            query = query.where(tuple_(Photo.created_at, Photo.id) < (anchor.created_at, anchor.id))
+
+    rows = session.execute(query.limit(limit + 1)).all()
+    page = rows[:limit]
+    next_cursor = page[-1][0].id if len(rows) > limit else None
+
+    entries = []
+    for photo, username in page:
+        like_count = (
+            session.scalar(select(func.count()).select_from(Like).where(Like.photo_id == photo.id))
+            or 0
+        )
+        comment_count = (
+            session.scalar(
+                select(func.count()).select_from(Comment).where(Comment.photo_id == photo.id)
+            )
+            or 0
+        )
+        entries.append(FeedEntry(photo, username, like_count, comment_count))
+    return entries, next_cursor
 
 
 def _find_follow(session: Session, *, follower_id: str, followed_id: str) -> Follow | None:

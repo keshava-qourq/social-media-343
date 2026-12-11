@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Feed */
+        get: operations["get_feed_feed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{username}/follow": {
         parameters: {
             query?: never;
@@ -414,6 +431,45 @@ export interface components {
              * @default true
              */
             deleted: boolean;
+        };
+        /**
+         * FeedPhoto
+         * @description One photo in the caller's home feed (AC-030): a followed user's ready photo with
+         *     the caption, like count and comment count shown alongside it.
+         */
+        FeedPhoto: {
+            /** Id */
+            id: string;
+            /** Authorusername */
+            authorUsername: string;
+            /** Thumbnailurl */
+            thumbnailUrl?: string | null;
+            /** Caption */
+            caption: string;
+            /** Likecount */
+            likeCount: number;
+            /** Commentcount */
+            commentCount: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
+         * FeedResponse
+         * @description What GET /feed returns: the caller's followed users' ready photos, newest first
+         *     (AC-030), cursor paginated for infinite scroll. When there is nothing to show -
+         *     following no one, or no followed user has posted - `photos` is empty and
+         *     `empty_state_message` carries the prompt to find and follow users (AC-031).
+         */
+        FeedResponse: {
+            /** Photos */
+            photos: components["schemas"]["FeedPhoto"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+            /** Emptystatemessage */
+            emptyStateMessage?: string | null;
         };
         /**
          * FollowResponse
@@ -810,6 +866,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_feed_feed_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

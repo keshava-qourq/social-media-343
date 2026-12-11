@@ -76,6 +76,36 @@ class Follow(Base):
     )
 
 
+class Like(Base):
+    """One user's like on a photo (counted for the `like_count` of a home feed entry,
+    AC-030). Liking is idempotent elsewhere; this table only ever holds one row per
+    (user, photo) pair."""
+
+    __tablename__ = "likes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    photo_id: Mapped[str] = mapped_column(String(36), ForeignKey("photos.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Comment(Base):
+    """One user's comment on a photo (counted for the `comment_count` of a home feed
+    entry, AC-030)."""
+
+    __tablename__ = "comments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    photo_id: Mapped[str] = mapped_column(String(36), ForeignKey("photos.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    body: Mapped[str] = mapped_column(String(2200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class EmailToken(Base):
     """A single-use token mailed to a user, for example to verify their email."""
 
