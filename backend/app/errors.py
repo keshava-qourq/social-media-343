@@ -62,3 +62,13 @@ UNSUPPORTED_AVATAR_TYPE = (
     status.HTTP_422_UNPROCESSABLE_ENTITY,
     "Avatar must be a JPG or PNG image.",
 )
+PHOTO_MAX_SIZE_MB = 5
+INVALID_PHOTO_FILE = (
+    status.HTTP_400_BAD_REQUEST,
+    f"Only JPG or PNG files up to {PHOTO_MAX_SIZE_MB}MB are allowed.",
+)
+CAPTION_MAX_LENGTH = 2200
+CAPTION_TOO_LONG = (
+    status.HTTP_400_BAD_REQUEST,
+    f"Caption must be {CAPTION_MAX_LENGTH} characters or fewer.",
+)

@@ -17,7 +17,7 @@ const { Plus, Check, ChevronRight, ChevronDown, Edit, Upload } = Icons;
 
 const ME = "lina.ferraro";
 const BIO_MAX = 160;
-const CAPTION_MAX = 300;
+const CAPTION_MAX = 2200;
 
 // Demo switcher only: which public profile the screen is pointed at (AC-016, AC-017).
 // The profile's own fields, follower/following counts and photo grid always come from
@@ -305,7 +305,12 @@ export default function Screen() {
     }
   };
 
-  const submitUpload = (e) => {
+  // AC-020 / AC-021 / AC-022: a JPG/PNG of 5MB or less with a caption within the
+  // length limit is sent to POST /photos and, once accepted, appears at the top of
+  // the grid; a wrong type/size or an overlong caption is rejected before the call
+  // is made (and, should the API still reject it, by the message it returns) and the
+  // allowed formats, size limit or maximum caption length are stated.
+  const submitUpload = async (e) => {
     e.preventDefault();
     const f = up.file;
     let errFile = "",
@@ -323,21 +328,46 @@ export default function Screen() {
       return;
     }
     setBusy(true);
-    tUp.current = setTimeout(() => {
-      const fresh = {
-        id: "p-" + (920 + list.length),
-        thumbnail_url: null,
-        created_at: new Date().toISOString(),
-      };
-      setPhotos((prev) => [fresh, ...prev]);
+    try {
+      const form = new FormData();
+      form.append("photo", f);
+      form.append("caption", up.caption);
+      const { data, response } = await api.POST("/photos", { body: form });
+      if (response.status === 201 && data) {
+        const fresh = {
+          id: data.id,
+          thumbnail_url: null,
+          created_at: new Date().toISOString(),
+        };
+        setPhotos((prev) => [fresh, ...prev]);
+        setUploadOpen(false);
+        setUp({ file: null, caption: "", errFile: "", errCaption: "" });
+        setNotice({
+          kind: "ok",
+          text: "Uploaded. The display and thumbnail versions are being made now.",
+        });
+      } else {
+        let detail = "";
+        try {
+          detail = String((await response.clone().json())?.detail || "");
+        } catch {
+          detail = "";
+        }
+        if (/caption/i.test(detail)) {
+          setUp((u) => ({ ...u, errCaption: detail, errFile: "" }));
+        } else {
+          setUp((u) => ({
+            ...u,
+            errFile: detail || "That photo could not be uploaded. Try again.",
+            errCaption: "",
+          }));
+        }
+      }
+    } catch {
+      setUp((u) => ({ ...u, errFile: "That photo could not be uploaded. Try again." }));
+    } finally {
       setBusy(false);
-      setUploadOpen(false);
-      setUp({ file: null, caption: "", errFile: "", errCaption: "" });
-      setNotice({
-        kind: "ok",
-        text: "Uploaded. The display and thumbnail versions are being made now.",
-      });
-    }, 700);
+    }
   };
 
   const confirmDeletePhoto = () => {

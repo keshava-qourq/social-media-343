@@ -150,6 +150,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Photo */
+        post: operations["upload_photo_photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/profile": {
         parameters: {
             query?: never;
@@ -195,6 +212,27 @@ export interface paths {
         put?: never;
         /** Logout */
         post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ban User
+         * @description Bans the user `user_id` names and revokes every still-active session of theirs,
+         *     so that account's prior sessions can no longer reach a protected endpoint (AC-013).
+         */
+        post: operations["ban_user_admin_users__user_id__ban_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -284,6 +322,25 @@ export interface components {
             /** Avatarurl */
             avatarUrl: string;
         };
+        /**
+         * BanUserResponse
+         * @description What POST /admin/users/{id}/ban returns once the account is banned and every
+         *     still-active session of theirs is revoked (AC-013).
+         */
+        BanUserResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Banned
+             * @default true
+             */
+            banned: boolean;
+            /**
+             * Sessionsrevoked
+             * @default true
+             */
+            sessionsRevoked: boolean;
+        };
         /** Body_update_avatar_me_avatar_put */
         Body_update_avatar_me_avatar_put: {
             /**
@@ -291,6 +348,16 @@ export interface components {
              * Format: binary
              */
             avatar: string;
+        };
+        /** Body_upload_photo_photos_post */
+        Body_upload_photo_photos_post: {
+            /**
+             * Photo
+             * Format: binary
+             */
+            photo: string;
+            /** Caption */
+            caption: string;
         };
         /** CurrentUser */
         CurrentUser: {
@@ -401,6 +468,21 @@ export interface components {
              * Format: date-time
              */
             createdAt: string;
+        };
+        /**
+         * PhotoUploadResponse
+         * @description What POST /photos returns once a valid JPG/PNG upload within the size and caption
+         *     limits is accepted (AC-020): the new photo's id, queued for the resize job that makes
+         *     it "ready".
+         */
+        PhotoUploadResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @default processing
+             */
+            status: string;
         };
         /**
          * PublicProfileResponse
@@ -865,6 +947,46 @@ export interface operations {
             };
         };
     };
+    upload_photo_photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_photo_photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUploadResponse"];
+                };
+            };
+            /** @description Caption must be 2200 characters or fewer. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_profile_me_profile_patch: {
         parameters: {
             query?: never;
@@ -951,6 +1073,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ban_user_admin_users__user_id__ban_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BanUserResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

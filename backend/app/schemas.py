@@ -147,6 +147,15 @@ class AvatarUploadResponse(ApiModel):
     avatar_url: str
 
 
+class PhotoUploadResponse(ApiModel):
+    """What POST /photos returns once a valid JPG/PNG upload within the size and caption
+    limits is accepted (AC-020): the new photo's id, queued for the resize job that makes
+    it "ready"."""
+
+    id: str
+    status: str = "processing"
+
+
 class FollowResponse(ApiModel):
     """What POST /users/{username}/follow returns (AC-027). Following your own username
     is a no-op (AC-029): `following` reads false and no relationship is created."""

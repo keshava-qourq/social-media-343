@@ -33,10 +33,14 @@ from app.errors import (
     AVATAR_TOO_LARGE,
     BIO_MAX_LENGTH,
     BIO_TOO_LONG,
+    CAPTION_MAX_LENGTH,
+    CAPTION_TOO_LONG,
     EMAIL_ALREADY_REGISTERED,
+    INVALID_PHOTO_FILE,
     INVALID_RESET_TOKEN,
     INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
+    PHOTO_MAX_SIZE_MB,
     RESET_LINK_EXPIRED,
     UNSUPPORTED_AVATAR_TYPE,
     USER_NOT_FOUND,
@@ -49,6 +53,9 @@ from app.schemas import SignupRequest
 # Photos in this status are shown on a public profile grid (AC-016); any other status
 # (still processing, removed, ...) is kept in the table but hidden from visitors.
 READY_PHOTO_STATUS = "ready"
+# A freshly uploaded photo (AC-020): stored, but still queued for the resize job that
+# makes it "ready" and visible on the grid and in followers' feeds.
+PROCESSING_PHOTO_STATUS = "processing"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
 
@@ -64,6 +71,11 @@ DEFAULT_AVATAR_URL = "/static/avatars/default.png"
 ALLOWED_AVATAR_CONTENT_TYPES = {"image/jpeg", "image/png"}
 ALLOWED_AVATAR_EXTENSIONS = (".jpg", ".jpeg", ".png")
 _AVATAR_MAX_SIZE_BYTES = AVATAR_MAX_SIZE_MB * 1024 * 1024
+
+# Content types accepted for a photo upload (AC-020, AC-021): a JPG or PNG image only.
+ALLOWED_PHOTO_CONTENT_TYPES = {"image/jpeg", "image/png"}
+ALLOWED_PHOTO_EXTENSIONS = (".jpg", ".jpeg", ".png")
+_PHOTO_MAX_SIZE_BYTES = PHOTO_MAX_SIZE_MB * 1024 * 1024
 
 # Placeholder email domain for an anonymised account: never a real, deliverable
 # address, so it cannot collide with one a future signup might use, and the unique
@@ -519,3 +531,45 @@ def update_avatar(
     user.avatar_url = filename or user.avatar_url
     session.flush()
     return user
+
+
+def _has_allowed_photo_extension(filename: str | None) -> bool:
+    if not filename:
+        return False
+    return filename.lower().endswith(ALLOWED_PHOTO_EXTENSIONS)
+
+
+def upload_photo(
+    session: Session,
+    user: User,
+    *,
+    content: bytes,
+    content_type: str | None,
+    filename: str | None,
+    caption: str,
+) -> Photo:
+    """Store a new photo for `user` and enqueue it for the resize job (AC-020), behind
+    POST /photos.
+
+    Raises INVALID_PHOTO_FILE when the file is not a JPG/PNG or is over the size limit
+    (AC-021), and CAPTION_TOO_LONG when the caption exceeds the maximum length
+    (AC-022). Nothing is stored either way.
+    """
+    is_allowed_type = content_type in ALLOWED_PHOTO_CONTENT_TYPES or (
+        content_type is None and _has_allowed_photo_extension(filename)
+    )
+    if not is_allowed_type or len(content) > _PHOTO_MAX_SIZE_BYTES:
+        raise HTTPException(*INVALID_PHOTO_FILE)
+    if len(caption) > CAPTION_MAX_LENGTH:
+        raise HTTPException(*CAPTION_TOO_LONG)
+
+    photo = Photo(
+        id=str(uuid4()),
+        user_id=user.id,
+        thumbnail_url=filename,
+        caption=caption,
+        status=PROCESSING_PHOTO_STATUS,
+    )
+    session.add(photo)
+    session.flush()
+    return photo
