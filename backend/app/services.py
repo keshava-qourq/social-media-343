@@ -48,6 +48,7 @@ from app.errors import (
     INVALID_PHOTO_FILE,
     INVALID_RESET_TOKEN,
     INVALID_VERIFICATION_TOKEN,
+    MODERATION_TARGET_NOT_FOUND,
     PASSWORD_TOO_WEAK,
     PHOTO_MAX_SIZE_MB,
     PHOTO_NOT_FOUND,
@@ -55,6 +56,7 @@ from app.errors import (
     REPORT_TARGET_NOT_FOUND,
     RESET_LINK_EXPIRED,
     UNSUPPORTED_AVATAR_TYPE,
+    UNSUPPORTED_REPORT_TARGET_TYPE,
     USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
@@ -1126,3 +1128,59 @@ def create_report(
     session.add(report)
     session.flush()
     return report
+
+
+class ModerationReportEntry:
+    """One open report in the admin moderation queue (AC-049), with the username of
+    the user who filed it alongside it."""
+
+    def __init__(self, report: Report, reporter_username: str) -> None:
+        self.report = report
+        self.reporter_username = reporter_username
+
+
+def list_open_reports(session: Session) -> list[ModerationReportEntry]:
+    """Every open report on a photo or comment, newest first, behind GET
+    /admin/moderation/queue (AC-049). A report whose status is no longer "open"
+    (resolved by a prior removal) never appears here."""
+    rows = session.execute(
+        select(Report, User.username)
+        .join(User, User.id == Report.reporter_id)
+        .where(Report.status == "open")
+        .order_by(Report.created_at.desc())
+    ).all()
+    return [ModerationReportEntry(report, reporter_username) for report, reporter_username in rows]
+
+
+def remove_moderated_content(session: Session, target_type: str, target_id: str) -> int:
+    """Remove the photo or comment named by `target_type`/`target_id` from every public
+    view and resolve its open reports, behind POST
+    /admin/moderation/{target_type}/{target_id}/remove (AC-050).
+
+    Raises UNSUPPORTED_REPORT_TARGET_TYPE when `target_type` is not "photo" or
+    "comment", and MODERATION_TARGET_NOT_FOUND when there is no such target (including
+    one already removed). The target is deleted outright, the same way DELETE
+    /photos/{id} and DELETE /comments/{id} delete their own target, so it stops
+    appearing anywhere public (a photo's grid and feed entries, a comment's list) at
+    once. Every open report on that exact target is marked "resolved"; returns how
+    many were.
+    """
+    if target_type not in REPORT_TARGET_TYPES:
+        raise HTTPException(*UNSUPPORTED_REPORT_TARGET_TYPE)
+    model = Photo if target_type == "photo" else Comment
+    target = session.get(model, target_id)
+    if target is None:
+        raise HTTPException(*MODERATION_TARGET_NOT_FOUND)
+    session.delete(target)
+    session.flush()
+    result = session.execute(
+        update(Report)
+        .where(
+            Report.target_type == target_type,
+            Report.target_id == target_id,
+            Report.status == "open",
+        )
+        .values(status="resolved")
+    )
+    session.flush()
+    return result.rowcount or 0

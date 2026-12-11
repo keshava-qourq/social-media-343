@@ -325,6 +325,39 @@ class ReportResponse(ApiModel):
     created_at: datetime
 
 
+class ModerationReportItem(ApiModel):
+    """One open report in the admin moderation queue (AC-049): the reported photo or
+    comment it targets, who reported it and why. `target_type` is `"photo"` or
+    `"comment"`; `target_id` is what GET /photos/{id} or GET /photos/{id}/comments
+    opens to review the full item."""
+
+    report_id: str
+    target_type: str
+    target_id: str
+    reason: str | None = None
+    reporter_username: str
+    status: str
+    created_at: datetime
+
+
+class ModerationQueueResponse(ApiModel):
+    """What GET /admin/moderation/queue returns: every open report on a photo or
+    comment, admin only (AC-049, AC-051)."""
+
+    reports: list[ModerationReportItem]
+
+
+class ModerationRemoveResponse(ApiModel):
+    """What POST /admin/moderation/{target_type}/{target_id}/remove returns once the
+    photo or comment is removed from every public view and its open reports are
+    resolved (AC-050)."""
+
+    target_type: str
+    target_id: str
+    removed: bool = True
+    reports_resolved: int = 0
+
+
 class NotificationListResponse(ApiModel):
     """What GET /notifications returns: the caller's notifications newest first
     (AC-045). Fetching them marks every notification returned as read, so the

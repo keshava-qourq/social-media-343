@@ -522,6 +522,94 @@
         }
       }
     },
+    "/admin/moderation/queue": {
+      "get": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "List Moderation Queue",
+        "operationId": "list_moderation_queue_admin_moderation_queue_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationQueueResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/moderation/{target_type}/{target_id}/remove": {
+      "post": {
+        "tags": [
+          "Moderation"
+        ],
+        "summary": "Remove Moderated Content",
+        "operationId": "remove_moderated_content_admin_moderation__target_type___target_id__remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target Type"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationRemoveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A report's target_type must be 'photo' or 'comment'."
+          },
+          "404": {
+            "description": "No such photo or comment to remove."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notifications": {
       "get": {
         "tags": [
@@ -1766,6 +1854,103 @@
         "type": "object",
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session token is revoked."
+      },
+      "ModerationQueueResponse": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ModerationReportItem"
+            },
+            "type": "array",
+            "title": "Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reports"
+        ],
+        "title": "ModerationQueueResponse",
+        "description": "What GET /admin/moderation/queue returns: every open report on a photo or\ncomment, admin only (AC-049, AC-051)."
+      },
+      "ModerationRemoveResponse": {
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "title": "Targettype"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed",
+            "default": true
+          },
+          "reportsResolved": {
+            "type": "integer",
+            "title": "Reportsresolved",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "targetType",
+          "targetId"
+        ],
+        "title": "ModerationRemoveResponse",
+        "description": "What POST /admin/moderation/{target_type}/{target_id}/remove returns once the\nphoto or comment is removed from every public view and its open reports are\nresolved (AC-050)."
+      },
+      "ModerationReportItem": {
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "title": "Reportid"
+          },
+          "targetType": {
+            "type": "string",
+            "title": "Targettype"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reporterUsername": {
+            "type": "string",
+            "title": "Reporterusername"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reportId",
+          "targetType",
+          "targetId",
+          "reporterUsername",
+          "status",
+          "createdAt"
+        ],
+        "title": "ModerationReportItem",
+        "description": "One open report in the admin moderation queue (AC-049): the reported photo or\ncomment it targets, who reported it and why. `target_type` is `\"photo\"` or\n`\"comment\"`; `target_id` is what GET /photos/{id} or GET /photos/{id}/comments\nopens to review the full item."
       },
       "NotificationListResponse": {
         "properties": {

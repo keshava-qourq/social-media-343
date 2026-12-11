@@ -159,6 +159,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/moderation/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Moderation Queue */
+        get: operations["list_moderation_queue_admin_moderation_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/moderation/{target_type}/{target_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Moderated Content */
+        post: operations["remove_moderated_content_admin_moderation__target_type___target_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -709,6 +743,63 @@ export interface components {
              * @default true
              */
             revoked: boolean;
+        };
+        /**
+         * ModerationQueueResponse
+         * @description What GET /admin/moderation/queue returns: every open report on a photo or
+         *     comment, admin only (AC-049, AC-051).
+         */
+        ModerationQueueResponse: {
+            /** Reports */
+            reports: components["schemas"]["ModerationReportItem"][];
+        };
+        /**
+         * ModerationRemoveResponse
+         * @description What POST /admin/moderation/{target_type}/{target_id}/remove returns once the
+         *     photo or comment is removed from every public view and its open reports are
+         *     resolved (AC-050).
+         */
+        ModerationRemoveResponse: {
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /**
+             * Removed
+             * @default true
+             */
+            removed: boolean;
+            /**
+             * Reportsresolved
+             * @default 0
+             */
+            reportsResolved: number;
+        };
+        /**
+         * ModerationReportItem
+         * @description One open report in the admin moderation queue (AC-049): the reported photo or
+         *     comment it targets, who reported it and why. `target_type` is `"photo"` or
+         *     `"comment"`; `target_id` is what GET /photos/{id} or GET /photos/{id}/comments
+         *     opens to review the full item.
+         */
+        ModerationReportItem: {
+            /** Reportid */
+            reportId: string;
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /** Reason */
+            reason?: string | null;
+            /** Reporterusername */
+            reporterUsername: string;
+            /** Status */
+            status: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /**
          * NotificationListResponse
@@ -1409,6 +1500,72 @@ export interface operations {
                 };
             };
             /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_moderation_queue_admin_moderation_queue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationQueueResponse"];
+                };
+            };
+        };
+    };
+    remove_moderated_content_admin_moderation__target_type___target_id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_type: string;
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationRemoveResponse"];
+                };
+            };
+            /** @description A report's target_type must be 'photo' or 'comment'. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such photo or comment to remove. */
             404: {
                 headers: {
                     [name: string]: unknown;

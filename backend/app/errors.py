@@ -109,3 +109,7 @@ ALREADY_REPORTED = (
     status.HTTP_409_CONFLICT,
     "already_reported: you have already reported this item.",
 )
+MODERATION_TARGET_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such photo or comment to remove.",
+)
