@@ -37,3 +37,9 @@ pytest            # on PostgreSQL: see TESTING.md
 ruff check .
 ruff format .
 ```
+
+Copy `.env.example` to `.env` and fill it in. Uploaded photos are resized into a
+display-sized version and a thumbnail (US-010) and stored in Amazon S3 using
+`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_REGION`/`S3_BUCKET_NAME`; leave
+`S3_BUCKET_NAME` unset to run without a live bucket (a local placeholder URL is used
+instead, so the rest of the app still works without AWS configured).

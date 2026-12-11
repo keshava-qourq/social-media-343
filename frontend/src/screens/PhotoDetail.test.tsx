@@ -7,10 +7,11 @@ import PhotoDetail from "./PhotoDetail";
 
 // The screen calls the API only through the generated client (src/api/client.ts).
 vi.mock("@/api/client", () => ({
-  api: { DELETE: vi.fn() },
+  api: { DELETE: vi.fn(), GET: vi.fn() },
 }));
 
 const deleteMock = api.DELETE as unknown as ReturnType<typeof vi.fn>;
+const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
 
 function renderPhotoDetail() {
   render(
@@ -20,6 +21,10 @@ function renderPhotoDetail() {
   );
 }
 
+// The caption the screen's mock data uses for photo p-7742 (owned by mira.kalnins).
+const PHOTO_CAPTION =
+  "Fog over Kalnciema bridge, ten minutes before the market opened. Borrowed 35mm, one roll left.";
+
 // The screen opens on a photo someone else owns (p-7742); switch to the viewer's own
 // photo (p-7698) to exercise the owner-only delete action.
 function openOwnPhoto() {
@@ -28,6 +33,7 @@ function openOwnPhoto() {
 
 beforeEach(() => {
   deleteMock.mockReset();
+  getMock.mockReset();
 });
 
 afterEach(() => {
@@ -81,5 +87,65 @@ describe("PhotoDetail - no delete for a photo you do not own (AC-026)", () => {
     expect(screen.queryByRole("button", { name: "Delete photo" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Report photo" })).toBeInTheDocument();
     expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PhotoDetail - uses the display-sized version (AC-024)", () => {
+  it("[AC-024] renders the server-generated display version of the photo, not the thumbnail", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        id: "p-7742",
+        caption: "Fog over Kalnciema bridge.",
+        status: "ready",
+        display_url: "https://cdn.example.com/photos/p-7742/display.jpg",
+        thumbnail_url: "https://cdn.example.com/photos/p-7742/thumb.jpg",
+        like_count: 128,
+        comment_count: 3,
+        viewer_has_liked: false,
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+
+    await waitFor(() => {
+      expect(getMock).toHaveBeenCalledWith(
+        "/photos/{id}",
+        expect.objectContaining({ params: { path: { id: "p-7742" } } }),
+      );
+    });
+
+    const img = await screen.findByAltText("Photo by mira.kalnins: " + PHOTO_CAPTION);
+    expect(img).toHaveAttribute("src", "https://cdn.example.com/photos/p-7742/display.jpg");
+  });
+
+  it("[AC-024] falls back to the placeholder while no display version is available yet", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        id: "p-7742",
+        caption: "Fog over Kalnciema bridge.",
+        status: "processing",
+        display_url: null,
+        thumbnail_url: null,
+        like_count: 128,
+        comment_count: 3,
+        viewer_has_liked: false,
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+
+    await waitFor(() => {
+      expect(getMock).toHaveBeenCalled();
+    });
+
+    const placeholder = screen.getByRole("img", {
+      name: "Photo by mira.kalnins: " + PHOTO_CAPTION,
+    });
+    expect(placeholder.tagName).not.toBe("IMG");
+    expect(document.querySelector("img")).not.toBeInTheDocument();
   });
 });

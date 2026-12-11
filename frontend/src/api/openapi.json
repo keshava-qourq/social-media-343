@@ -508,6 +508,54 @@
       }
     },
     "/photos/{id}": {
+      "get": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Get Photo",
+        "operationId": "get_photo_photos__id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Photos"
@@ -1276,6 +1324,73 @@
         "type": "object",
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session token is revoked."
+      },
+      "PhotoDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "displayUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displayurl"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnailurl"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "commentCount": {
+            "type": "integer",
+            "title": "Commentcount"
+          },
+          "viewerHasLiked": {
+            "type": "boolean",
+            "title": "Viewerhasliked"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "caption",
+          "status",
+          "likeCount",
+          "commentCount",
+          "viewerHasLiked",
+          "createdAt"
+        ],
+        "title": "PhotoDetailResponse",
+        "description": "What GET /photos/{id} returns: the photo detail view (AC-024). Shows the\ndisplay-sized version (not the thumbnail) once processing has produced one\n(AC-023); while the photo is still processing, or if processing failed,\n`display_url` and `thumbnail_url` are both null."
       },
       "PhotoGridResponse": {
         "properties": {

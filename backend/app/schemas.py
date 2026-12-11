@@ -164,6 +164,23 @@ class DeletePhotoResponse(ApiModel):
     deleted: bool = True
 
 
+class PhotoDetailResponse(ApiModel):
+    """What GET /photos/{id} returns: the photo detail view (AC-024). Shows the
+    display-sized version (not the thumbnail) once processing has produced one
+    (AC-023); while the photo is still processing, or if processing failed,
+    `display_url` and `thumbnail_url` are both null."""
+
+    id: str
+    caption: str
+    status: str
+    display_url: str | None = None
+    thumbnail_url: str | None = None
+    like_count: int
+    comment_count: int
+    viewer_has_liked: bool
+    created_at: datetime
+
+
 class FeedPhoto(ApiModel):
     """One photo in the caller's home feed (AC-030): a followed user's ready photo with
     the caption, like count and comment count shown alongside it."""

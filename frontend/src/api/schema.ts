@@ -191,7 +191,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Photo */
+        get: operations["get_photo_photos__id__get"];
         put?: never;
         post?: never;
         /** Delete Photo */
@@ -550,6 +551,36 @@ export interface components {
              * @default true
              */
             revoked: boolean;
+        };
+        /**
+         * PhotoDetailResponse
+         * @description What GET /photos/{id} returns: the photo detail view (AC-024). Shows the
+         *     display-sized version (not the thumbnail) once processing has produced one
+         *     (AC-023); while the photo is still processing, or if processing failed,
+         *     `display_url` and `thumbnail_url` are both null.
+         */
+        PhotoDetailResponse: {
+            /** Id */
+            id: string;
+            /** Caption */
+            caption: string;
+            /** Status */
+            status: string;
+            /** Displayurl */
+            displayUrl?: string | null;
+            /** Thumbnailurl */
+            thumbnailUrl?: string | null;
+            /** Likecount */
+            likeCount: number;
+            /** Commentcount */
+            commentCount: number;
+            /** Viewerhasliked */
+            viewerHasLiked: boolean;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /**
          * PhotoGridResponse
@@ -1123,6 +1154,44 @@ export interface operations {
             };
             /** @description Caption must be 2200 characters or fewer. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_photo_photos__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoDetailResponse"];
+                };
+            };
+            /** @description No such photo. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

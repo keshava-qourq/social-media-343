@@ -11,13 +11,16 @@ and username are unique, hashes the password, creates the account and its verifi
 email token, and sends the verification email.
 """
 
+import io
 import os
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import boto3
 from fastapi import HTTPException
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
@@ -58,6 +61,29 @@ READY_PHOTO_STATUS = "ready"
 # A freshly uploaded photo (AC-020): stored, but still queued for the resize job that
 # makes it "ready" and visible on the grid and in followers' feeds.
 PROCESSING_PHOTO_STATUS = "processing"
+# A photo whose uploaded file passed the format/size check (AC-021) but could not be
+# decoded as an image when the resize job ran: never shown as ready, never given a
+# display or thumbnail version (AC-023, AC-024).
+FAILED_PHOTO_STATUS = "failed"
+
+# The longest edge (in pixels) of the display-sized version shown on the photo detail
+# view (AC-024), and of the thumbnail version shown in grids and feeds (AC-023).
+# Aspect ratio is preserved; an image already smaller than this is never upscaled.
+DISPLAY_MAX_DIMENSION = 1080
+THUMBNAIL_MAX_DIMENSION = 320
+# JPEG quality used to compress both generated versions, trading a little fidelity for
+# the faster loads in feeds, grids and detail views that this story exists for.
+_IMAGE_JPEG_QUALITY = 85
+
+# S3 configuration (AC-023: "using configured storage credentials"). No bucket is
+# reachable from this sandbox, so when S3_BUCKET_NAME is unset the generated versions
+# are stored under a local path instead, the same way send_verification_email logs
+# instead of calling a live provider when no email service is configured.
+_S3_BUCKET_ENV = "S3_BUCKET_NAME"
+_S3_REGION_ENV = "AWS_REGION"
+_S3_ACCESS_KEY_ENV = "AWS_ACCESS_KEY_ID"  # noqa: S105
+_S3_SECRET_KEY_ENV = "AWS_SECRET_ACCESS_KEY"  # noqa: S105
+_S3_ENDPOINT_ENV = "S3_ENDPOINT_URL"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
 # How many photos a page of GET /feed returns by default.
@@ -652,7 +678,8 @@ def upload_photo(
     photo = Photo(
         id=str(uuid4()),
         user_id=user.id,
-        thumbnail_url=filename,
+        thumbnail_url=None,
+        display_url=None,
         caption=caption,
         status=PROCESSING_PHOTO_STATUS,
     )
@@ -661,15 +688,75 @@ def upload_photo(
     return photo
 
 
-def mark_photo_ready(session: Session, photo: Photo) -> None:
-    """Flip `photo` from PROCESSING_PHOTO_STATUS to READY_PHOTO_STATUS now that its
-    resize job has finished (AC-020), so it is immediately visible on the owner's
-    profile grid and in followers' feeds.
+def _resize_image(content: bytes, max_dimension: int) -> bytes:
+    """`content` decoded as an image, re-oriented for its EXIF tag, scaled down (never
+    up) so neither side exceeds `max_dimension`, and re-encoded as a compressed JPEG
+    (AC-023). Raises `UnidentifiedImageError`/`OSError`/`ValueError` when `content`
+    cannot be decoded as an image at all, even though it passed the upload's
+    format/size check (AC-024's "corrupted image fails processing")."""
+    image = Image.open(io.BytesIO(content))
+    image.load()
+    image = ImageOps.exif_transpose(image) or image
+    if image.mode not in ("RGB", "L"):
+        image = image.convert("RGB")
+    image.thumbnail((max_dimension, max_dimension), Image.LANCZOS)
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=_IMAGE_JPEG_QUALITY)
+    return buffer.getvalue()
+
+
+def _s3_client():  # noqa: ANN202
+    """An S3 client built from the configured credentials (AC-023)."""
+    return boto3.client(
+        "s3",
+        aws_access_key_id=os.getenv(_S3_ACCESS_KEY_ENV),
+        aws_secret_access_key=os.getenv(_S3_SECRET_KEY_ENV),
+        region_name=os.getenv(_S3_REGION_ENV),
+        endpoint_url=os.getenv(_S3_ENDPOINT_ENV) or None,
+    )
+
+
+def _upload_to_s3(key: str, data: bytes, content_type: str) -> str:
+    """Store `data` at `key` in the configured S3 bucket (AC-023), returning its URL.
+
+    No bucket is reachable from this sandbox: when S3_BUCKET_NAME is unset, a local
+    path stands in instead (see the module-level comment by `_S3_BUCKET_ENV`), so a
+    deployment that sets the bucket and its credentials is the only thing that changes
+    to make this a real upload.
+    """
+    bucket = os.getenv(_S3_BUCKET_ENV)
+    if not bucket:
+        return f"/static/photos/{key}"
+    client = _s3_client()
+    client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
+    region = os.getenv(_S3_REGION_ENV, "us-east-1")
+    return f"https://{bucket}.s3.{region}.amazonaws.com/{key}"
+
+
+def process_photo_image(session: Session, photo: Photo, content: bytes) -> None:
+    """Generate `photo`'s display-sized and thumbnail versions from `content` and store
+    both in S3 (AC-023), then flip it to READY_PHOTO_STATUS so it is immediately
+    visible on the owner's profile grid and in followers' feeds (AC-024).
+
+    When `content` passed the upload's format/size check (AC-021) but cannot actually
+    be decoded as an image, no version is generated or stored; `photo` is marked
+    FAILED_PHOTO_STATUS instead, so it is never shown as ready and never appears in a
+    grid, a feed or the detail view (AC-024).
 
     This sandbox has no real queue consumer behind SERVICES["redis-queue"]: the resize
-    job it would otherwise wait for always finishes synchronously, right after the
-    photo is stored, rather than never finishing at all.
+    job it would otherwise wait for always runs synchronously, right after the photo is
+    stored, rather than never finishing at all.
     """
+    try:
+        display_bytes = _resize_image(content, DISPLAY_MAX_DIMENSION)
+        thumbnail_bytes = _resize_image(content, THUMBNAIL_MAX_DIMENSION)
+    except (UnidentifiedImageError, OSError, ValueError):
+        photo.status = FAILED_PHOTO_STATUS
+        session.flush()
+        return
+
+    photo.display_url = _upload_to_s3(f"{photo.id}/display.jpg", display_bytes, "image/jpeg")
+    photo.thumbnail_url = _upload_to_s3(f"{photo.id}/thumbnail.jpg", thumbnail_bytes, "image/jpeg")
     photo.status = READY_PHOTO_STATUS
     session.flush()
 

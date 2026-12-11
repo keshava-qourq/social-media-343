@@ -193,10 +193,35 @@ export default function Screen() {
   const [reported, setReported] = React.useState(["comment:c-3103"]);
   const [toast, setToast] = React.useState("");
   const failures = React.useRef({ "p-7655": 1 });
+  const [detailByIdState, setDetailByIdState] = React.useState({});
 
   const photo = photos.find((p) => p.id === activeId);
   const state = loadState[activeId];
   const comments = commentMap[activeId] || [];
+  // AC-024: the detail view shows the server-generated display-sized version, never
+  // the thumbnail or the raw upload. Fetched per photo through the generated client;
+  // while it is unavailable (still processing, or the call failed) the placeholder
+  // below stands in for it.
+  const displayUrl = detailByIdState[activeId]?.display_url || null;
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/photos/{id}", {
+          params: { path: { id: activeId } },
+        });
+        if (!cancelled && response.status === 200 && data) {
+          setDetailByIdState((m) => ({ ...m, [activeId]: data }));
+        }
+      } catch {
+        // Keep the placeholder; the detail fetch failing should not break the page.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId]);
 
   React.useEffect(() => {
     if (loadStateRef.current[activeId] === "ready") return;
@@ -583,12 +608,20 @@ export default function Screen() {
                 </div>
               </div>
 
-              <div
-                role="img"
-                aria-label={"Photo by " + photo.owner + ": " + photo.caption}
-                className="h-[380px] w-full"
-                style={canvas(photo)}
-              />
+              {displayUrl ? (
+                <img
+                  src={displayUrl}
+                  alt={"Photo by " + photo.owner + ": " + photo.caption}
+                  className="h-[380px] w-full object-cover"
+                />
+              ) : (
+                <div
+                  role="img"
+                  aria-label={"Photo by " + photo.owner + ": " + photo.caption}
+                  className="h-[380px] w-full"
+                  style={canvas(photo)}
+                />
+              )}
 
               <div className="p-[14px]">
                 <div className="flex flex-wrap items-center gap-[6px]">
