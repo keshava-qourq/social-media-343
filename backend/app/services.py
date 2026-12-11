@@ -29,11 +29,16 @@ from app.auth import (
 )
 from app.errors import (
     AGE_NOT_CONFIRMED,
+    AVATAR_MAX_SIZE_MB,
+    AVATAR_TOO_LARGE,
+    BIO_MAX_LENGTH,
+    BIO_TOO_LONG,
     EMAIL_ALREADY_REGISTERED,
     INVALID_RESET_TOKEN,
     INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
     RESET_LINK_EXPIRED,
+    UNSUPPORTED_AVATAR_TYPE,
     USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
@@ -46,6 +51,11 @@ from app.schemas import SignupRequest
 READY_PHOTO_STATUS = "ready"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
+
+# Content types accepted for an avatar upload (AC-018): a JPG or PNG image only.
+ALLOWED_AVATAR_CONTENT_TYPES = {"image/jpeg", "image/png"}
+ALLOWED_AVATAR_EXTENSIONS = (".jpg", ".jpeg", ".png")
+_AVATAR_MAX_SIZE_BYTES = AVATAR_MAX_SIZE_MB * 1024 * 1024
 
 # Placeholder email domain for an anonymised account: never a real, deliverable
 # address, so it cannot collide with one a future signup might use, and the unique
@@ -412,3 +422,47 @@ def get_user_photo_page(
     page = list(rows[:limit])
     next_cursor = page[-1].id if len(rows) > limit else None
     return page, next_cursor
+
+
+def update_bio(session: Session, user: User, bio: str) -> User:
+    """Set `user`'s bio to `bio`, behind PATCH /me/profile (AC-018), or raise
+    BIO_TOO_LONG when it exceeds the allowed length (AC-019), leaving the previous bio
+    in place."""
+    if len(bio) > BIO_MAX_LENGTH:
+        raise HTTPException(*BIO_TOO_LONG)
+    user.bio = bio
+    session.flush()
+    return user
+
+
+def _has_allowed_avatar_extension(filename: str | None) -> bool:
+    if not filename:
+        return False
+    return filename.lower().endswith(ALLOWED_AVATAR_EXTENSIONS)
+
+
+def update_avatar(
+    session: Session,
+    user: User,
+    *,
+    content: bytes,
+    content_type: str | None,
+    filename: str | None,
+) -> User:
+    """Set `user`'s avatar to the uploaded file, behind PUT /me/avatar (AC-018).
+
+    Raises UNSUPPORTED_AVATAR_TYPE for anything other than a JPG or PNG image, and
+    AVATAR_TOO_LARGE for a file over the size limit, leaving the previous avatar in
+    place either way.
+    """
+    is_allowed_type = content_type in ALLOWED_AVATAR_CONTENT_TYPES or (
+        content_type is None and _has_allowed_avatar_extension(filename)
+    )
+    if not is_allowed_type:
+        raise HTTPException(*UNSUPPORTED_AVATAR_TYPE)
+    if len(content) > _AVATAR_MAX_SIZE_BYTES:
+        raise HTTPException(*AVATAR_TOO_LARGE)
+
+    user.avatar_url = filename or user.avatar_url
+    session.flush()
+    return user

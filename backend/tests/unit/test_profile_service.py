@@ -15,12 +15,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.database import Base
+from app.errors import AVATAR_MAX_SIZE_MB, BIO_MAX_LENGTH
 from app.models import Follow, Photo, User
 from app.services import (
     follower_count,
     following_count,
     get_public_profile,
     get_user_photo_page,
+    update_avatar,
+    update_bio,
 )
 
 
@@ -192,3 +195,89 @@ def test_ac016_photo_page_returns_a_cursor_when_more_remain(session: Session) ->
 
     assert len(rest) == 1
     assert rest_cursor is None
+
+
+def test_ac018_saves_a_bio_within_the_length_limit(session: Session) -> None:
+    mia = _make_user(session, username="mia_dev", bio="Hi, I'm Mia.")
+
+    updated = update_bio(session, mia, "Travel photographer based in Lisbon.")
+
+    assert updated.bio == "Travel photographer based in Lisbon."
+
+
+def test_ac019_rejects_a_bio_longer_than_the_maximum_and_keeps_the_previous_one(
+    session: Session,
+) -> None:
+    mia = _make_user(session, username="mia_dev", bio="Hi, I'm Mia.")
+    overlong = ("Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 9)[:500]
+    assert len(overlong) > BIO_MAX_LENGTH
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_bio(session, mia, overlong)
+
+    assert excinfo.value.status_code == 422
+    assert str(BIO_MAX_LENGTH) in str(excinfo.value.detail)
+    assert mia.bio == "Hi, I'm Mia."
+
+
+def test_ac018_saves_a_jpg_avatar_within_the_size_limit(session: Session) -> None:
+    mia = _make_user(session, username="mia_dev", avatar_url="avatar-mia-old.jpg")
+
+    updated = update_avatar(
+        session,
+        mia,
+        content=b"x" * (2 * 1024 * 1024),
+        content_type="image/jpeg",
+        filename="avatar-mia-ok.jpg",
+    )
+
+    assert updated.avatar_url == "avatar-mia-ok.jpg"
+
+
+def test_ac018_saves_a_png_avatar_within_the_size_limit(session: Session) -> None:
+    mia = _make_user(session, username="mia_dev")
+
+    updated = update_avatar(
+        session,
+        mia,
+        content=b"x" * 1024,
+        content_type="image/png",
+        filename="avatar-mia.png",
+    )
+
+    assert updated.avatar_url == "avatar-mia.png"
+
+
+def test_ac018_rejects_an_oversized_avatar_and_keeps_the_previous_one(session: Session) -> None:
+    mia = _make_user(session, username="mia_dev", avatar_url="avatar-mia-old.jpg")
+    oversized = b"x" * ((AVATAR_MAX_SIZE_MB + 1) * 1024 * 1024)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_avatar(
+            session,
+            mia,
+            content=oversized,
+            content_type="image/jpeg",
+            filename="avatar-mia-big.jpg",
+        )
+
+    assert excinfo.value.status_code == 422
+    assert mia.avatar_url == "avatar-mia-old.jpg"
+
+
+def test_ac018_rejects_an_unsupported_avatar_type_and_keeps_the_previous_one(
+    session: Session,
+) -> None:
+    mia = _make_user(session, username="mia_dev", avatar_url="avatar-mia-old.jpg")
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_avatar(
+            session,
+            mia,
+            content=b"x" * 1024,
+            content_type="image/gif",
+            filename="avatar-mia.gif",
+        )
+
+    assert excinfo.value.status_code == 422
+    assert mia.avatar_url == "avatar-mia-old.jpg"

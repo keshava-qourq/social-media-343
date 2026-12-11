@@ -8,11 +8,13 @@ import Profile from "./Profile";
 
 // The screen calls the API only through the generated client (src/api/client.ts).
 vi.mock("@/api/client", () => ({
-  api: { POST: vi.fn(), GET: vi.fn(), DELETE: vi.fn() },
+  api: { POST: vi.fn(), GET: vi.fn(), DELETE: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() },
 }));
 
 const postMock = api.POST as unknown as ReturnType<typeof vi.fn>;
 const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
+const patchMock = api.PATCH as unknown as ReturnType<typeof vi.fn>;
+const putMock = api.PUT as unknown as ReturnType<typeof vi.fn>;
 
 function renderProfile() {
   render(
@@ -365,6 +367,125 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
         "@mireille.sow has not posted a photo yet. Follow them and new photos appear in your feed.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+async function openEditTab() {
+  fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+}
+
+describe("Profile - edit avatar and bio (AC-018, AC-019)", () => {
+  beforeEach(() => {
+    patchMock.mockReset();
+    putMock.mockReset();
+  });
+
+  it("[AC-018] saves a bio within the length limit and shows it on the profile", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    patchMock.mockResolvedValue({
+      data: { bio: "A fresh bio." },
+      response: { status: 200 },
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openEditTab();
+
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "A fresh bio." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Saved. Your profile shows the new name and bio."),
+      ).toBeInTheDocument();
+    });
+    expect(patchMock).toHaveBeenCalledWith(
+      "/me/profile",
+      expect.objectContaining({ body: { bio: "A fresh bio." } }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Photos" }));
+    expect(screen.getByText("A fresh bio.")).toBeInTheDocument();
+  });
+
+  it("[AC-018] uploads a JPG avatar within the size limit and shows it on the profile", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    putMock.mockResolvedValue({
+      data: { avatar_url: "https://cdn.example/avatar.jpg" },
+      response: { status: 200 },
+    });
+    patchMock.mockResolvedValue({ data: { bio: "Film photographer." }, response: { status: 200 } });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openEditTab();
+
+    const file = new File(["img-bytes"], "avatar.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("New avatar"), { target: { files: [file] } });
+    expect(screen.getByText("Ready to save: avatar.jpg")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(putMock).toHaveBeenCalled();
+    });
+    const [calledPath, calledOptions] = putMock.mock.calls[0];
+    expect(calledPath).toBe("/me/avatar");
+    expect(calledOptions.body).toBeInstanceOf(FormData);
+    expect(calledOptions.body.get("avatar")).toBe(file);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Saved. Your profile shows the new name and bio."),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-019] rejects a bio longer than the limit and states the maximum length", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openEditTab();
+
+    const tooLong = "x".repeat(161);
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: tooLong } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(screen.getByText("Bios are 160 characters or fewer. Yours is 161.")).toBeInTheDocument();
+    expect(patchMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-019] shows the server's maximum-length message when the save is rejected by the API", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    patchMock.mockResolvedValue({
+      data: undefined,
+      response: {
+        status: 422,
+        clone: () => ({
+          json: () => Promise.resolve({ detail: "Bio must be 160 characters or fewer." }),
+        }),
+      },
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+    await openEditTab();
+
+    fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "A short bio." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Bio must be 160 characters or fewer.")).toBeInTheDocument();
+    });
   });
 });
 

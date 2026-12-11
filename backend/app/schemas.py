@@ -125,3 +125,23 @@ class PhotoGridResponse(ApiModel):
 
     photos: list[PhotoThumbnail]
     next_cursor: str | None = None
+
+
+class UpdateProfileRequest(ApiModel):
+    """What PATCH /me/profile accepts: the caller's new bio (AC-018). A bio longer than
+    the allowed length is rejected with BIO_TOO_LONG (AC-019) rather than enforced here,
+    so the error response can state the maximum length."""
+
+    bio: str
+
+
+class UpdateProfileResponse(ApiModel):
+    """What PATCH /me/profile returns once the bio is saved (AC-018)."""
+
+    bio: str
+
+
+class AvatarUploadResponse(ApiModel):
+    """What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018)."""
+
+    avatar_url: str

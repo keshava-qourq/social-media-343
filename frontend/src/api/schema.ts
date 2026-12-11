@@ -132,6 +132,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Profile */
+        patch: operations["update_profile_me_profile_patch"];
+        trace?: never;
+    };
+    "/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Avatar */
+        put: operations["update_avatar_me_avatar_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -224,6 +258,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AvatarUploadResponse
+         * @description What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018).
+         */
+        AvatarUploadResponse: {
+            /** Avatarurl */
+            avatarUrl: string;
+        };
+        /** Body_update_avatar_me_avatar_put */
+        Body_update_avatar_me_avatar_put: {
+            /**
+             * Avatar
+             * Format: binary
+             */
+            avatar: string;
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Id */
@@ -232,6 +282,10 @@ export interface components {
             email: string;
             /** Role */
             role: string;
+            /** Bio */
+            bio?: string | null;
+            /** Avatarurl */
+            avatarUrl?: string | null;
         };
         /**
          * DeleteAccountResponse
@@ -390,6 +444,24 @@ export interface components {
              * @default true
              */
             verificationEmailSent: boolean;
+        };
+        /**
+         * UpdateProfileRequest
+         * @description What PATCH /me/profile accepts: the caller's new bio (AC-018). A bio longer than
+         *     the allowed length is rejected with BIO_TOO_LONG (AC-019) rather than enforced here,
+         *     so the error response can state the maximum length.
+         */
+        UpdateProfileRequest: {
+            /** Bio */
+            bio: string;
+        };
+        /**
+         * UpdateProfileResponse
+         * @description What PATCH /me/profile returns once the bio is saved (AC-018).
+         */
+        UpdateProfileResponse: {
+            /** Bio */
+            bio: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -668,6 +740,68 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    update_profile_me_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateProfileResponse"];
+                };
+            };
+            /** @description Bio must be 160 characters or fewer. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_avatar_me_avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_update_avatar_me_avatar_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarUploadResponse"];
+                };
+            };
+            /** @description Avatar must be a JPG or PNG image. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

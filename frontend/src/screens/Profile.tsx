@@ -116,12 +116,14 @@ export default function Screen() {
   const [edit, setEdit] = React.useState({
     name: "",
     bio: "",
+    avatarFile: null,
     avatarName: "",
     errName: "",
     errBio: "",
     errAvatar: "",
     saved: false,
   });
+  const [savingProfile, setSavingProfile] = React.useState(false);
   const [sessions, setSessions] = React.useState(SESSIONS);
   const [sessState, setSessState] = React.useState("ready");
   const [checked, setChecked] = React.useState("2 minutes ago");
@@ -307,7 +309,11 @@ export default function Screen() {
     setPending(null);
   };
 
-  const saveProfile = () => {
+  // AC-018 / AC-019: saving validates the bio length (and, if a new avatar was picked,
+  // its type and size) before calling the API; a bio over the limit is rejected locally
+  // with the maximum length stated rather than round-tripped to the server. On success
+  // the saved bio and avatar come back from the API and are shown on the profile.
+  const saveProfile = async () => {
     const errName = edit.name.trim()
       ? ""
       : "Add a display name. It is what people see above your grid.";
@@ -316,26 +322,90 @@ export default function Screen() {
         ? "Bios are " + BIO_MAX + " characters or fewer. Yours is " + edit.bio.length + "."
         : "";
     if (errName || errBio) {
-      setEdit({ ...edit, errName: errName, errBio: errBio, saved: false });
+      setEdit((e) => ({ ...e, errName: errName, errBio: errBio, saved: false }));
       return;
     }
-    setProfile((prev) => (prev ? { ...prev, bio: edit.bio.trim() } : prev));
-    setEdit({ ...edit, errName: "", errBio: "", saved: true });
+
+    setSavingProfile(true);
+    try {
+      if (edit.avatarFile) {
+        const form = new FormData();
+        form.append("avatar", edit.avatarFile);
+        const { data: avatarData, response: avatarResponse } = await api.PUT("/me/avatar", {
+          body: form,
+        });
+        if (avatarResponse.status === 200 && avatarData) {
+          setProfile((prev) => (prev ? { ...prev, avatar_url: avatarData.avatar_url } : prev));
+        } else {
+          let detail = "";
+          try {
+            detail = String((await avatarResponse.clone().json())?.detail || "");
+          } catch {
+            detail = "";
+          }
+          setEdit((e) => ({
+            ...e,
+            errAvatar: detail || "That avatar could not be saved. Try again.",
+            saved: false,
+          }));
+          setSavingProfile(false);
+          return;
+        }
+      }
+
+      const { data, response } = await api.PATCH("/me/profile", {
+        body: { bio: edit.bio },
+      });
+      if (response.status === 200 && data) {
+        setProfile((prev) => (prev ? { ...prev, bio: data.bio } : prev));
+        setEdit((e) => ({
+          ...e,
+          errName: "",
+          errBio: "",
+          errAvatar: "",
+          avatarFile: null,
+          saved: true,
+        }));
+      } else {
+        let detail = "";
+        try {
+          detail = String((await response.clone().json())?.detail || "");
+        } catch {
+          detail = "";
+        }
+        setEdit((e) => ({
+          ...e,
+          errBio: detail || "That bio could not be saved. Try again.",
+          saved: false,
+        }));
+      }
+    } catch {
+      setEdit((e) => ({ ...e, errBio: "That bio could not be saved. Try again.", saved: false }));
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const pickAvatar = (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     if (!/(jpe?g|png)$/i.test(f.name))
-      setEdit({ ...edit, errAvatar: "Avatars are JPG or PNG only.", avatarName: "", saved: false });
+      setEdit({
+        ...edit,
+        errAvatar: "Avatars are JPG or PNG only.",
+        avatarFile: null,
+        avatarName: "",
+        saved: false,
+      });
     else if (f.size > 2 * 1024 * 1024)
       setEdit({
         ...edit,
         errAvatar: "That avatar is " + (f.size / 1048576).toFixed(1) + " MB. The limit is 2 MB.",
+        avatarFile: null,
         avatarName: "",
         saved: false,
       });
-    else setEdit({ ...edit, errAvatar: "", avatarName: f.name, saved: false });
+    else setEdit({ ...edit, errAvatar: "", avatarFile: f, avatarName: f.name, saved: false });
   };
 
   const refreshSessions = () => {
@@ -889,8 +959,13 @@ export default function Screen() {
             ) : null}
           </div>
           <div className="flex items-center gap-[12px]" style={{ marginTop: "14px" }}>
-            <Button className="min-h-[44px] px-[14px]" style={primaryBtn} onClick={saveProfile}>
-              Save changes
+            <Button
+              className="min-h-[44px] px-[14px]"
+              style={{ ...primaryBtn, opacity: savingProfile ? 0.7 : 1 }}
+              disabled={savingProfile}
+              onClick={saveProfile}
+            >
+              {savingProfile ? "Saving…" : "Save changes"}
             </Button>
             {edit.saved ? (
               <span role="status" style={{ fontSize: "12px", color: muted }}>
