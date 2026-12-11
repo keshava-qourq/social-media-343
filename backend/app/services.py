@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -34,11 +34,18 @@ from app.errors import (
     INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
     RESET_LINK_EXPIRED,
+    USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import EmailToken, User
+from app.models import EmailToken, Follow, Photo, User
 from app.schemas import SignupRequest
+
+# Photos in this status are shown on a public profile grid (AC-016); any other status
+# (still processing, removed, ...) is kept in the table but hidden from visitors.
+READY_PHOTO_STATUS = "ready"
+# How many photo thumbnails a page of GET /users/{username}/photos returns by default.
+DEFAULT_PHOTO_PAGE_SIZE = 30
 
 # Placeholder email domain for an anonymised account: never a real, deliverable
 # address, so it cannot collide with one a future signup might use, and the unique
@@ -331,3 +338,77 @@ def delete_account(session: Session, user: User) -> None:
     user.deleted_at = now
     revoke_all_sessions(session, user.id)
     session.flush()
+
+
+def _visible_profile_user(session: Session, username: str) -> User | None:
+    """The user `username` names, or None when there is none, or the account is banned
+    or deleted (AC-016: "hidden if banned or deleted"). A banned or deleted username
+    therefore reads exactly like one that never existed."""
+    user = find_user_by_username(session, username)
+    if user is None or user.is_banned or user.is_deleted:
+        return None
+    return user
+
+
+def follower_count(session: Session, user_id: str) -> int:
+    """How many accounts follow the user `user_id` names."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(Follow).where(Follow.followed_id == user_id)
+        )
+        or 0
+    )
+
+
+def following_count(session: Session, user_id: str) -> int:
+    """How many accounts the user `user_id` names follows."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(Follow).where(Follow.follower_id == user_id)
+        )
+        or 0
+    )
+
+
+def get_public_profile(session: Session, username: str) -> User:
+    """The public profile of `username` (AC-016), or USER_NOT_FOUND when there is none,
+    or when the account is banned or deleted (AC-016's "hidden if banned or deleted")."""
+    user = _visible_profile_user(session, username)
+    if user is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    return user
+
+
+def get_user_photo_page(
+    session: Session,
+    username: str,
+    *,
+    cursor: str | None,
+    limit: int = DEFAULT_PHOTO_PAGE_SIZE,
+) -> tuple[list[Photo], str | None]:
+    """A page of `username`'s ready photos, newest first (AC-016), or USER_NOT_FOUND
+    when there is no such visible user. An empty list is the empty-state of AC-017, not
+    an error.
+
+    `cursor` is the `id` of the last photo the caller already has; the page returned
+    starts right after it. Returns the page and the cursor for the next one, or None
+    once there are no more photos.
+    """
+    user = _visible_profile_user(session, username)
+    if user is None:
+        raise HTTPException(*USER_NOT_FOUND)
+
+    query = (
+        select(Photo)
+        .where(Photo.user_id == user.id, Photo.status == READY_PHOTO_STATUS)
+        .order_by(Photo.created_at.desc(), Photo.id.desc())
+    )
+    if cursor:
+        anchor = session.get(Photo, cursor)
+        if anchor is not None:
+            query = query.where(tuple_(Photo.created_at, Photo.id) < (anchor.created_at, anchor.id))
+
+    rows = session.scalars(query.limit(limit + 1)).all()
+    page = list(rows[:limit])
+    next_cursor = page[-1].id if len(rows) > limit else None
+    return page, next_cursor

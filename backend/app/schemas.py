@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
+
 from pydantic import Field
 
 from app.api_model import ApiModel
@@ -95,3 +97,31 @@ class DeleteAccountResponse(ApiModel):
     removed or anonymised and the caller's sessions are revoked (AC-014)."""
 
     deleted: bool = True
+
+
+class PublicProfileResponse(ApiModel):
+    """What GET /users/{username} returns: the public profile fields a visitor sees
+    (AC-016). Never returned for a banned or deleted account (AC-016's "hidden if
+    banned or deleted"); that username reads as USER_NOT_FOUND instead."""
+
+    username: str
+    avatar_url: str | None = None
+    bio: str | None = None
+    follower_count: int
+    following_count: int
+
+
+class PhotoThumbnail(ApiModel):
+    """One tile of a user's photo grid (AC-016)."""
+
+    id: str
+    thumbnail_url: str | None = None
+    created_at: datetime
+
+
+class PhotoGridResponse(ApiModel):
+    """What GET /users/{username}/photos returns: the user's photo thumbnails, newest
+    first (AC-016). An empty list is the empty-state of AC-017, not an error."""
+
+    photos: list[PhotoThumbnail]
+    next_cursor: str | None = None

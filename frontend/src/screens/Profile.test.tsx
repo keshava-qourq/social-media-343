@@ -25,10 +25,42 @@ function renderProfile() {
   );
 }
 
+function mockProfileApi({
+  username = "lina.ferraro",
+  bio = "Film photographer.",
+  followers = 1284,
+  following = 312,
+  photos = [],
+} = {}) {
+  getMock
+    .mockReset()
+    .mockImplementation((url: string, options?: { params?: { path?: { username?: string } } }) => {
+      if (url === "/auth/me") {
+        return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
+      }
+      if (url === "/users/{username}") {
+        return Promise.resolve({
+          data: {
+            username: options?.params?.path?.username ?? username,
+            avatar_url: null,
+            bio,
+            follower_count: followers,
+            following_count: following,
+          },
+          response: { status: 200 },
+        });
+      }
+      if (url === "/users/{username}/photos") {
+        return Promise.resolve({ data: { photos, next_cursor: null }, response: { status: 200 } });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 404 } });
+    });
+}
+
 beforeEach(() => {
   // Default: the session is valid, so tests that are not about AC-012/AC-013 see the
   // profile the way a signed-in user would.
-  getMock.mockReset().mockResolvedValue({ data: { id: "u-1" }, response: { status: 200 } });
+  mockProfileApi();
 });
 
 afterEach(() => {
@@ -191,6 +223,148 @@ describe("Profile - account deletion (AC-014)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
 
     expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("Profile - public profile (AC-016, AC-017)", () => {
+  it("[AC-016] shows the username, bio, follower/following counts and the photo grid newest first", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      username: "lina.ferraro",
+      bio: "Film photographer. Rooftops, markets and the 6am light.",
+      followers: 1284,
+      following: 312,
+      photos: [
+        {
+          id: "p-918",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
+        },
+        {
+          id: "p-907",
+          thumbnail_url: "https://cdn.example/p-907.jpg",
+          created_at: "2026-12-05T06:40:00Z",
+        },
+      ],
+    });
+
+    renderProfile();
+
+    await waitFor(() => {
+      expect(screen.getByText("@lina.ferraro")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("Film photographer. Rooftops, markets and the 6am light."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1,284")).toBeInTheDocument();
+    expect(screen.getByText("312")).toBeInTheDocument();
+    expect(getMock).toHaveBeenCalledWith(
+      "/users/{username}",
+      expect.objectContaining({ params: { path: { username: "lina.ferraro" } } }),
+    );
+    expect(getMock).toHaveBeenCalledWith(
+      "/users/{username}/photos",
+      expect.objectContaining({ params: { path: { username: "lina.ferraro" }, query: {} } }),
+    );
+    // The grid's thumbnails are decorative (empty alt), so they carry no accessible
+    // "img" role; query the DOM directly for them instead.
+    let images: NodeListOf<HTMLImageElement> = document.querySelectorAll("img");
+    await waitFor(() => {
+      images = document.querySelectorAll("img");
+      expect(images.length).toBeGreaterThan(0);
+    });
+    const srcs = Array.from(images).map((img) => img.getAttribute("src"));
+    expect(srcs.indexOf("https://cdn.example/p-918.jpg")).toBeLessThan(
+      srcs.indexOf("https://cdn.example/p-907.jpg"),
+    );
+    expect(
+      screen.queryByText(
+        "No photos here yet. Upload a JPG or PNG and it lands on your grid and in your followers' feeds.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("[AC-017] shows an empty-state message in place of the photo grid when there are no photos", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      username: "lina.ferraro",
+      bio: "Film photographer.",
+      photos: [],
+    });
+
+    renderProfile();
+
+    await waitFor(() => {
+      expect(screen.getByText("@lina.ferraro")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Film photographer.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "No photos here yet. Upload a JPG or PNG and it lands on your grid and in your followers' feeds.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("[AC-016] opening another user's profile shows their username, bio, counts and grid", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      photos: [
+        {
+          id: "p-1",
+          thumbnail_url: "https://cdn.example/p-1.jpg",
+          created_at: "2026-12-01T00:00:00Z",
+        },
+      ],
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("@lina.ferraro")).toBeInTheDocument();
+    });
+
+    getMock.mockImplementation(
+      (url: string, options?: { params?: { path?: { username?: string } } }) => {
+        if (url === "/auth/me")
+          return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
+        if (url === "/users/{username}") {
+          return Promise.resolve({
+            data: {
+              username: options?.params?.path?.username,
+              avatar_url: null,
+              bio: "Photographer and archivist.",
+              follower_count: 4061,
+              following_count: 189,
+            },
+            response: { status: 200 },
+          });
+        }
+        if (url === "/users/{username}/photos") {
+          return Promise.resolve({
+            data: { photos: [], next_cursor: null },
+            response: { status: 200 },
+          });
+        }
+        return Promise.resolve({ data: undefined, response: { status: 404 } });
+      },
+    );
+
+    fireEvent.change(screen.getByLabelText("Open profile"), {
+      target: { value: "mireille.sow" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("@mireille.sow")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Photographer and archivist.")).toBeInTheDocument();
+    expect(screen.getByText("4,061")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "@mireille.sow has not posted a photo yet. Follow them and new photos appear in your feed.",
+      ),
+    ).toBeInTheDocument();
   });
 });
 

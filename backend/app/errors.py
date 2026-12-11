@@ -44,3 +44,7 @@ RESET_LINK_EXPIRED = (
     status.HTTP_410_GONE,
     "This reset link is no longer valid. Request a new one.",
 )
+USER_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such user.",
+)

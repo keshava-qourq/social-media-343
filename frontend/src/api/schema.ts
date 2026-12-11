@@ -166,6 +166,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Public Profile Route */
+        get: operations["get_public_profile_route_users__username__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{username}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get User Photos */
+        get: operations["get_user_photos_users__username__photos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -255,6 +289,50 @@ export interface components {
              * @default true
              */
             revoked: boolean;
+        };
+        /**
+         * PhotoGridResponse
+         * @description What GET /users/{username}/photos returns: the user's photo thumbnails, newest
+         *     first (AC-016). An empty list is the empty-state of AC-017, not an error.
+         */
+        PhotoGridResponse: {
+            /** Photos */
+            photos: components["schemas"]["PhotoThumbnail"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+        };
+        /**
+         * PhotoThumbnail
+         * @description One tile of a user's photo grid (AC-016).
+         */
+        PhotoThumbnail: {
+            /** Id */
+            id: string;
+            /** Thumbnailurl */
+            thumbnailUrl?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
+         * PublicProfileResponse
+         * @description What GET /users/{username} returns: the public profile fields a visitor sees
+         *     (AC-016). Never returned for a banned or deleted account (AC-016's "hidden if
+         *     banned or deleted"); that username reads as USER_NOT_FOUND instead.
+         */
+        PublicProfileResponse: {
+            /** Username */
+            username: string;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Bio */
+            bio?: string | null;
+            /** Followercount */
+            followerCount: number;
+            /** Followingcount */
+            followingCount: number;
         };
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
@@ -655,6 +733,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_public_profile_route_users__username__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProfileResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_photos_users__username__photos_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoGridResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

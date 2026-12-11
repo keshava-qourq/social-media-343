@@ -19,133 +19,10 @@ const ME = "lina.ferraro";
 const BIO_MAX = 160;
 const CAPTION_MAX = 300;
 
-const PROFILES = {
-  "lina.ferraro": {
-    username: "lina.ferraro",
-    name: "Lina Ferraro",
-    place: "Lyon, France",
-    bio: "Film photographer. Rooftops, markets and the 6am light. Portra 400 and whatever is left in the fridge.",
-    followers: 1284,
-    following: 312,
-    isFollowing: false,
-  },
-  "mireille.sow": {
-    username: "mireille.sow",
-    name: "Mireille Sow",
-    place: "Dakar, Senegal",
-    bio: "Photographer and archivist. The coast at first light, fabric stalls after it.",
-    followers: 4061,
-    following: 189,
-    isFollowing: false,
-  },
-  "tobias.brandt": {
-    username: "tobias.brandt",
-    name: "Tobias Brandt",
-    place: "Berlin, Germany",
-    bio: "Joined last week. Cameras older than me, scanner still winning.",
-    followers: 42,
-    following: 97,
-    isFollowing: true,
-  },
-};
-
-const PHOTOS = {
-  "lina.ferraro": [
-    {
-      id: "p-918",
-      caption: "Fog over the Saone, 6:40am",
-      date: "8 Dec 2026",
-      likes: 341,
-      comments: 27,
-      status: "live",
-      t: [0.1, 0.2, 0.3],
-    },
-    {
-      id: "p-907",
-      caption: "Rooftop laundry, Croix-Rousse",
-      date: "5 Dec 2026",
-      likes: 186,
-      comments: 12,
-      status: "live",
-      t: [0.7, 0.5, 0.2],
-    },
-    {
-      id: "p-894",
-      caption: "Night bus, line C13",
-      date: "2 Dec 2026",
-      likes: 97,
-      comments: 5,
-      status: "live",
-      t: [0.35, 0.8, 0.6],
-    },
-    {
-      id: "p-881",
-      caption: "Market crates, Quai Saint-Antoine",
-      date: "28 Nov 2026",
-      likes: 402,
-      comments: 44,
-      status: "live",
-      t: [0.9, 0.3, 0.45],
-    },
-    {
-      id: "p-870",
-      caption: "Tram window, Part-Dieu",
-      date: "23 Nov 2026",
-      likes: 128,
-      comments: 9,
-      status: "live",
-      t: [0.2, 0.65, 0.8],
-    },
-    {
-      id: "p-862",
-      caption: "First frost on the balcony",
-      date: "19 Nov 2026",
-      likes: 76,
-      comments: 3,
-      status: "live",
-      t: [0.55, 0.15, 0.1],
-    },
-  ],
-  "mireille.sow": [
-    {
-      id: "p-921",
-      caption: "Pirogues at Soumbedioune",
-      date: "9 Dec 2026",
-      likes: 512,
-      comments: 38,
-      status: "live",
-      t: [0.8, 0.6, 0.35],
-    },
-    {
-      id: "p-912",
-      caption: "Rooftop in Medina, golden hour",
-      date: "6 Dec 2026",
-      likes: 288,
-      comments: 21,
-      status: "live",
-      t: [0.3, 0.25, 0.7],
-    },
-    {
-      id: "p-899",
-      caption: "Fabric stall, Marche HLM",
-      date: "30 Nov 2026",
-      likes: 173,
-      comments: 11,
-      status: "live",
-      t: [0.6, 0.85, 0.2],
-    },
-    {
-      id: "p-884",
-      caption: "Train to Thies, last carriage",
-      date: "24 Nov 2026",
-      likes: 94,
-      comments: 6,
-      status: "live",
-      t: [0.15, 0.45, 0.55],
-    },
-  ],
-  "tobias.brandt": [],
-};
+// Demo switcher only: which public profile the screen is pointed at (AC-016, AC-017).
+// The profile's own fields, follower/following counts and photo grid always come from
+// the API (GET /users/{username} and GET /users/{username}/photos), never from here.
+const KNOWN_USERNAMES = ["lina.ferraro", "mireille.sow", "tobias.brandt"];
 
 const SESSIONS = [
   {
@@ -222,52 +99,14 @@ export default function Screen() {
     boxShadow: "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset",
   };
 
-  const frame = (t) => {
-    const a = t[0],
-      b = t[1],
-      c = t[2];
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">' +
-      '<rect width="160" height="160" fill="' +
-      brand.backgroundColor +
-      '"/>' +
-      '<circle cx="' +
-      (34 + a * 92) +
-      '" cy="' +
-      (38 + b * 20) +
-      '" r="' +
-      (14 + c * 10) +
-      '" fill="' +
-      accent +
-      '" opacity="' +
-      (0.3 + a * 0.4).toFixed(2) +
-      '"/>' +
-      '<path d="M0 ' +
-      (92 + b * 22) +
-      " L48 " +
-      (58 + c * 24) +
-      " L96 " +
-      (102 - a * 16) +
-      " L160 " +
-      (66 + b * 20) +
-      ' V160 H0Z" fill="' +
-      muted +
-      '" opacity="0.45"/>' +
-      '<path d="M0 ' +
-      (128 - c * 18) +
-      " L62 " +
-      (102 + a * 14) +
-      " L160 " +
-      (132 - b * 14) +
-      ' V160 H0Z" fill="' +
-      fg +
-      '" opacity="0.7"/></svg>';
-    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  };
-
   const [view, setView] = React.useState(ME);
-  const [profiles, setProfiles] = React.useState(PROFILES);
-  const [photos, setPhotos] = React.useState(PHOTOS);
+  // AC-016 / AC-017: the viewed profile's fields and its photo grid, loaded from the
+  // API for whichever username is selected (not from a mock).
+  const [profile, setProfile] = React.useState(null);
+  const [profileState, setProfileState] = React.useState("loading");
+  const [photos, setPhotos] = React.useState([]);
+  const [photosState, setPhotosState] = React.useState("loading");
+  const [followState, setFollowState] = React.useState({});
   const [tab, setTab] = React.useState("photos");
   const [notice, setNotice] = React.useState(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
@@ -275,8 +114,8 @@ export default function Screen() {
   const [busy, setBusy] = React.useState(false);
   const [pending, setPending] = React.useState(null);
   const [edit, setEdit] = React.useState({
-    name: PROFILES[ME].name,
-    bio: PROFILES[ME].bio,
+    name: "",
+    bio: "",
     avatarName: "",
     errName: "",
     errBio: "",
@@ -324,6 +163,68 @@ export default function Screen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // AC-016 / AC-017: the public profile and its photo grid (newest first) come from
+  // the API for whichever username is open, loaded fresh every time that changes.
+  React.useEffect(() => {
+    if (!sessionValid) return undefined;
+    let cancelled = false;
+    setProfileState("loading");
+    setPhotosState("loading");
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/users/{username}", {
+          params: { path: { username: view } },
+        });
+        if (cancelled) return;
+        if (response.status === 200 && data) {
+          setProfile(data);
+          setProfileState("ready");
+        } else {
+          setProfile(null);
+          setProfileState("error");
+        }
+      } catch {
+        if (!cancelled) {
+          setProfile(null);
+          setProfileState("error");
+        }
+      }
+    })();
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/users/{username}/photos", {
+          params: { path: { username: view }, query: {} },
+        });
+        if (cancelled) return;
+        if (response.status === 200 && data) {
+          setPhotos(data.photos ?? []);
+          setPhotosState("ready");
+        } else {
+          setPhotos([]);
+          setPhotosState("error");
+        }
+      } catch {
+        if (!cancelled) {
+          setPhotos([]);
+          setPhotosState("error");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [view, sessionValid]);
+
+  // Once the own profile has loaded, seed the edit form from it the first time (not
+  // after the user has already started editing or saved a change locally).
+  React.useEffect(() => {
+    if (view === ME && profile) {
+      setEdit((e) =>
+        e.saved || e.name ? e : { ...e, name: profile.username, bio: profile.bio ?? "" },
+      );
+    }
+  }, [profile, view]);
+
   const tUp = React.useRef(null);
   const tSess = React.useRef(null);
   const dialogRef = React.useRef(null);
@@ -338,34 +239,28 @@ export default function Screen() {
     if (pending && dialogRef.current) dialogRef.current.focus();
   }, [pending]);
 
-  const p = profiles[view];
+  const p = profile;
   const own = view === ME;
-  const list = photos[view] || [];
+  const list = photos;
+  const isFollowing = followState[view] ?? false;
 
-  const items = list.map((ph) => {
-    const item = {
-      id: ph.id,
-      title: ph.caption,
-      subtitle: ph.date,
-      meta: ph.likes + " likes, " + ph.comments + " comments",
-      image: frame(ph.t),
-    };
-    if (ph.status === "processing") item.badge = "Processing";
-    return item;
-  });
+  const formatDate = (iso) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  };
+
+  const items = list.map((ph) => ({
+    id: ph.id,
+    title: formatDate(ph.created_at),
+    image: ph.thumbnail_url || undefined,
+  }));
 
   const toggleFollow = () => {
-    setProfiles((prev) => {
-      const u = prev[view];
-      return {
-        ...prev,
-        [view]: {
-          ...u,
-          isFollowing: !u.isFollowing,
-          followers: u.followers + (u.isFollowing ? -1 : 1),
-        },
-      };
-    });
+    setFollowState((prev) => ({ ...prev, [view]: !isFollowing }));
+    setProfile((prev) =>
+      prev ? { ...prev, follower_count: prev.follower_count + (isFollowing ? -1 : 1) } : prev,
+    );
   };
 
   const submitUpload = (e) => {
@@ -389,14 +284,10 @@ export default function Screen() {
     tUp.current = setTimeout(() => {
       const fresh = {
         id: "p-" + (920 + list.length),
-        caption: up.caption.trim() || f.name.replace(/\.[^.]+$/, ""),
-        date: "Just now",
-        likes: 0,
-        comments: 0,
-        status: "processing",
-        t: [0.45, 0.7, 0.3],
+        thumbnail_url: null,
+        created_at: new Date().toISOString(),
       };
-      setPhotos((prev) => ({ ...prev, [ME]: [fresh, ...prev[ME]] }));
+      setPhotos((prev) => [fresh, ...prev]);
       setBusy(false);
       setUploadOpen(false);
       setUp({ file: null, caption: "", errFile: "", errCaption: "" });
@@ -408,7 +299,7 @@ export default function Screen() {
   };
 
   const confirmDeletePhoto = () => {
-    setPhotos((prev) => ({ ...prev, [ME]: prev[ME].filter((x) => x.id !== pending.id) }));
+    setPhotos((prev) => prev.filter((x) => x.id !== pending.id));
     setNotice({
       kind: "ok",
       text: "Deleted “" + pending.caption + "”. It is off your profile and out of every feed.",
@@ -428,10 +319,7 @@ export default function Screen() {
       setEdit({ ...edit, errName: errName, errBio: errBio, saved: false });
       return;
     }
-    setProfiles((prev) => ({
-      ...prev,
-      [ME]: { ...prev[ME], name: edit.name.trim(), bio: edit.bio.trim() },
-    }));
+    setProfile((prev) => (prev ? { ...prev, bio: edit.bio.trim() } : prev));
     setEdit({ ...edit, errName: "", errBio: "", saved: true });
   };
 
@@ -562,11 +450,13 @@ export default function Screen() {
     );
   }
 
-  const counts = [
-    { label: "Photos", value: list.length },
-    { label: "Followers", value: p.followers.toLocaleString("en-GB") },
-    { label: "Following", value: p.following.toLocaleString("en-GB") },
-  ];
+  const counts = p
+    ? [
+        { label: "Photos", value: list.length },
+        { label: "Followers", value: (p.follower_count ?? 0).toLocaleString("en-GB") },
+        { label: "Following", value: (p.following_count ?? 0).toLocaleString("en-GB") },
+      ]
+    : [];
 
   return shell(
     <React.Fragment>
@@ -589,7 +479,7 @@ export default function Screen() {
               setUploadOpen(false);
               setPending(null);
             }}
-            options={Object.keys(profiles).map((k) => ({
+            options={KNOWN_USERNAMES.map((k) => ({
               value: k,
               label: "@" + k + (k === ME ? " (you)" : ""),
             }))}
@@ -599,91 +489,105 @@ export default function Screen() {
         </div>
       </div>
 
-      <header className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
-        <div className="flex flex-wrap items-start gap-[12px]">
-          <span
-            className="inline-flex shrink-0 rounded-full p-[6px]"
-            style={{ boxShadow: "0 0 0 1px " + accent }}
-          >
-            <Avatar name={p.name} className="h-[52px] w-[52px]" />
-          </span>
-          <div className="min-w-[200px] flex-1">
-            <h1
-              style={{
-                fontSize: "20px",
-                fontFamily: brand.fontHeading,
-                fontWeight: 600,
-                letterSpacing: "-0.01em",
-              }}
+      {profileState === "loading" ? (
+        <p role="status" className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
+          Loading profile…
+        </p>
+      ) : profileState === "error" || !p ? (
+        <p role="alert" className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
+          This profile could not be loaded.
+        </p>
+      ) : (
+        <header className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
+          <div className="flex flex-wrap items-start gap-[12px]">
+            <span
+              className="inline-flex shrink-0 rounded-full p-[6px]"
+              style={{ boxShadow: "0 0 0 1px " + accent }}
             >
-              @{p.username}
-            </h1>
-            <p style={{ fontSize: "13px", color: muted, marginTop: "6px" }}>
-              {p.name}, {p.place}
-            </p>
-            <p style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}>
-              {p.bio}
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-[6px]">
-            {own ? (
-              <Button
-                className="min-h-[44px] px-[14px]"
-                style={primaryBtn}
-                onClick={() => {
-                  setUploadOpen(true);
-                  setTab("photos");
-                  setNotice(null);
+              <Avatar
+                name={p.username}
+                src={p.avatar_url || undefined}
+                className="h-[52px] w-[52px]"
+              />
+            </span>
+            <div className="min-w-[200px] flex-1">
+              <h1
+                style={{
+                  fontSize: "20px",
+                  fontFamily: brand.fontHeading,
+                  fontWeight: 600,
+                  letterSpacing: "-0.01em",
                 }}
               >
-                <Upload size={14} aria-hidden="true" /> Upload photo
-              </Button>
-            ) : (
-              <Button
-                className="min-h-[44px] px-[14px]"
-                style={p.isFollowing ? quietBtn : primaryBtn}
-                aria-pressed={p.isFollowing}
-                onClick={toggleFollow}
-              >
-                {p.isFollowing ? (
-                  <Check size={14} aria-hidden="true" />
-                ) : (
-                  <Plus size={14} aria-hidden="true" />
-                )}
-                {p.isFollowing ? " Following" : " Follow"}
-              </Button>
-            )}
-            {own ? null : (
-              <p style={{ fontSize: "11px", color: muted }}>
-                Only @{p.username} can edit this profile.
+                @{p.username}
+              </h1>
+              <p style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}>
+                {p.bio}
               </p>
-            )}
+            </div>
+            <div className="flex flex-col items-end gap-[6px]">
+              {own ? (
+                <Button
+                  className="min-h-[44px] px-[14px]"
+                  style={primaryBtn}
+                  onClick={() => {
+                    setUploadOpen(true);
+                    setTab("photos");
+                    setNotice(null);
+                  }}
+                >
+                  <Upload size={14} aria-hidden="true" /> Upload photo
+                </Button>
+              ) : (
+                <Button
+                  className="min-h-[44px] px-[14px]"
+                  style={isFollowing ? quietBtn : primaryBtn}
+                  aria-pressed={isFollowing}
+                  onClick={toggleFollow}
+                >
+                  {isFollowing ? (
+                    <Check size={14} aria-hidden="true" />
+                  ) : (
+                    <Plus size={14} aria-hidden="true" />
+                  )}
+                  {isFollowing ? " Following" : " Follow"}
+                </Button>
+              )}
+              {own ? null : (
+                <p style={{ fontSize: "11px", color: muted }}>
+                  Only @{p.username} can edit this profile.
+                </p>
+              )}
+            </div>
           </div>
-        </div>
 
-        <ul className="mt-[14px] grid grid-cols-3" style={{ boxShadow: "inset 0 1px 0 " + hair }}>
-          {counts.map((c, i) => (
-            <li
-              key={c.label}
-              className="pt-[12px]"
-              style={{
-                paddingLeft: i ? "12px" : "0",
-                boxShadow: i ? "inset 1px 0 0 " + hair : "none",
-              }}
-            >
-              <span
-                className="block"
-                style={{ fontSize: "20px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+          <ul className="mt-[14px] grid grid-cols-3" style={{ boxShadow: "inset 0 1px 0 " + hair }}>
+            {counts.map((c, i) => (
+              <li
+                key={c.label}
+                className="pt-[12px]"
+                style={{
+                  paddingLeft: i ? "12px" : "0",
+                  boxShadow: i ? "inset 1px 0 0 " + hair : "none",
+                }}
               >
-                {c.value}
-              </span>
-              <span className="block" style={{ fontSize: "11px", color: muted, marginTop: "6px" }}>
-                {c.label}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </header>
+                <span
+                  className="block"
+                  style={{ fontSize: "20px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+                >
+                  {c.value}
+                </span>
+                <span
+                  className="block"
+                  style={{ fontSize: "11px", color: muted, marginTop: "6px" }}
+                >
+                  {c.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </header>
+      )}
 
       {notice ? (
         <p
@@ -717,7 +621,7 @@ export default function Screen() {
         <section className="mt-[14px]" aria-labelledby="grid-h">
           <div className="flex items-baseline justify-between" style={{ marginBottom: "10px" }}>
             <h2 id="grid-h" style={{ fontSize: "14px", fontWeight: 600 }}>
-              {own ? "Your photo grid" : "Photos by @" + p.username}
+              {own ? "Your photo grid" : "Photos by @" + view}
             </h2>
             <span style={{ fontSize: "11px", color: muted, fontVariantNumeric: "tabular-nums" }}>
               Newest first, {list.length} in the grid
@@ -875,12 +779,20 @@ export default function Screen() {
             items={items}
             layout="cards"
             searchable
-            state={items.length ? "ready" : "empty"}
+            state={
+              photosState === "loading"
+                ? "loading"
+                : photosState === "error"
+                  ? "error"
+                  : items.length
+                    ? "ready"
+                    : "empty"
+            }
             emptyText={
               own
                 ? "No photos here yet. Upload a JPG or PNG and it lands on your grid and in your followers' feeds."
                 : "@" +
-                  p.username +
+                  view +
                   " has not posted a photo yet. Follow them and new photos appear in your feed."
             }
             onItemClick={() => navigate("photo-detail")}
