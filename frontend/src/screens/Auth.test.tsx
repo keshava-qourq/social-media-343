@@ -547,3 +547,38 @@ describe("Auth - reset password link", () => {
     expect(postMock).not.toHaveBeenCalled();
   });
 });
+
+describe("Auth - primary button colour", () => {
+  it("[AC-065] shows the Sign in button with the blue background colour", () => {
+    renderSignin();
+
+    expect(signinSubmitButton()).toHaveStyle({ backgroundColor: "#2563EB" });
+  });
+
+  it("[AC-066] shows the Create account button with the blue background colour", () => {
+    openSignup();
+
+    expect(submitButton()).toHaveStyle({ backgroundColor: "#2563EB" });
+  });
+
+  it("[AC-067] turns the button the darker blue on hover and back on pointer leave", () => {
+    renderSignin();
+    const button = signinSubmitButton();
+
+    // Hover is driven by a CSS rule (`.gl-primary:hover`) against a custom property set on
+    // the page root, rather than by an inline style that only applies while the pointer is
+    // over the button - jsdom does not evaluate :hover, so the rule and the property it reads
+    // are asserted directly, instead of simulating a mouseover and reading computed style.
+    const root = document.querySelector<HTMLElement>(".min-h-screen");
+    expect(root).not.toBeNull();
+    expect(root?.style.getPropertyValue("--gl-primary-hover")).toBe("#1D4ED8");
+
+    const style = document.querySelector("style");
+    expect(style?.textContent).toContain(
+      ".gl-primary:hover:not(:disabled) { background-color: var(--gl-primary-hover) !important; }",
+    );
+
+    // Still #2563EB while the pointer is not over the button (the base, non-hover state).
+    expect(button).toHaveStyle({ backgroundColor: "#2563EB" });
+  });
+});
