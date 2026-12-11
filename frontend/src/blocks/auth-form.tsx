@@ -72,6 +72,42 @@ const SUBMIT: Record<AuthMode, string> = {
   code: "Verify",
 };
 
+interface AuthFieldProps {
+  id: string;
+  label: string;
+  error?: string;
+  cls: (slot: AuthFormSlot) => string;
+  inputProps: React.InputHTMLAttributes<HTMLInputElement>;
+  reg: UseFormRegisterReturn;
+}
+
+// Defined once at module scope, outside AuthForm's render: a function recreated on every
+// render is a new component type each time, which makes React unmount and remount the
+// input (and its focus) it wraps, rather than only re-rendering it.
+function AuthField({ id, label, error, cls, inputProps, reg }: AuthFieldProps) {
+  return (
+    <div data-slot="field" className={cls("field")}>
+      <label htmlFor={id} data-slot="label" className={cls("label")}>
+        {label}
+      </label>
+      <input
+        id={id}
+        data-slot="input"
+        className={cls("input")}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        {...inputProps}
+        {...reg}
+      />
+      {error ? (
+        <p id={`${id}-error`} role="alert" data-slot="error" className={cls("error")}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function AuthForm({
   providers = [],
   requireMfa = true,
@@ -115,27 +151,7 @@ export function AuthForm({
     const id = `${uid}-${key}`;
     const error = errors[key]?.message;
     const reg: UseFormRegisterReturn = form.register(key);
-    return (
-      <div data-slot="field" className={cls("field")}>
-        <label htmlFor={id} data-slot="label" className={cls("label")}>
-          {label}
-        </label>
-        <input
-          id={id}
-          data-slot="input"
-          className={cls("input")}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
-          {...input}
-          {...reg}
-        />
-        {error ? (
-          <p id={`${id}-error`} role="alert" data-slot="error" className={cls("error")}>
-            {error}
-          </p>
-        ) : null}
-      </div>
-    );
+    return <AuthField id={id} label={label} error={error} cls={cls} inputProps={input} reg={reg} />;
   };
 
   const consentError = errors.consent?.message;
