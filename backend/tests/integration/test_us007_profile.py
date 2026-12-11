@@ -90,6 +90,15 @@ def test_tc038_fetch_public_profile_fields_for_a_user_with_a_public_profile(
         follow_response = client.post(f"/users/tc038_followee{i}/follow", headers=maria_headers)
         assert follow_response.status_code == 200, follow_response.text
 
+    # maria_photos has bio 'Travel lover and coffee addict': set through the documented
+    # PATCH /me/profile endpoint (AC-018) rather than left at the signup default.
+    bio_response = client.patch(
+        "/me/profile",
+        json={"bio": "Travel lover and coffee addict"},
+        headers=maria_headers,
+    )
+    assert bio_response.status_code == 200, bio_response.text
+
     response = client.get(f"/users/{maria_username}")
 
     assert response.status_code == 200, response.text
