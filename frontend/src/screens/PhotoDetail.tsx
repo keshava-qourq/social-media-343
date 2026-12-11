@@ -174,6 +174,14 @@ export default function Screen() {
     return m;
   });
   const [loadState, setLoadState] = React.useState({});
+  const loadStateRef = React.useRef(loadState);
+  const updateLoadState = React.useCallback((updater) => {
+    setLoadState((s) => {
+      const next = typeof updater === "function" ? updater(s) : updater;
+      loadStateRef.current = next;
+      return next;
+    });
+  }, []);
   const [tick, setTick] = React.useState(0);
   const [draft, setDraft] = React.useState("");
   const [draftError, setDraftError] = React.useState("");
@@ -188,19 +196,19 @@ export default function Screen() {
   const comments = commentMap[activeId] || [];
 
   React.useEffect(() => {
-    if (loadState[activeId] === "ready") return;
-    setLoadState((s) => ({ ...s, [activeId]: "loading" }));
+    if (loadStateRef.current[activeId] === "ready") return;
+    updateLoadState((s) => ({ ...s, [activeId]: "loading" }));
     const t = setTimeout(() => {
       const left = failures.current[activeId] || 0;
       if (left > 0) {
         failures.current[activeId] = left - 1;
-        setLoadState((s) => ({ ...s, [activeId]: "error" }));
+        updateLoadState((s) => ({ ...s, [activeId]: "error" }));
       } else {
-        setLoadState((s) => ({ ...s, [activeId]: "ready" }));
+        updateLoadState((s) => ({ ...s, [activeId]: "ready" }));
       }
     }, 420);
     return () => clearTimeout(t);
-  }, [activeId, tick]);
+  }, [activeId, tick, updateLoadState]);
 
   React.useEffect(() => {
     if (!toast) return;

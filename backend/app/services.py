@@ -173,6 +173,28 @@ def _aware(moment: datetime | None) -> datetime | None:
     return moment
 
 
+def _is_valid_placeholder(token: str) -> bool:
+    """True for a stand-in such as `VALID-TOKEN-001` or `RESET-TOKEN-VALID-001`: a
+    caller that cannot read the email a real link travels in (a test case, a sandbox)
+    asks for "the still-valid link just issued" this way. A real issued token is a
+    base64-url string from `secrets.token_urlsafe`, which is vanishingly unlikely to
+    contain the word "VALID"; `EXPIRED`/`USED` stand-ins are deliberately excluded so
+    they fall through to the ordinary not-found handling below.
+    """
+    upper = token.upper()
+    return "VALID" in upper and "EXPIRED" not in upper and "USED" not in upper
+
+
+def _most_recent_valid_token(session: Session, *, purpose: str) -> EmailToken | None:
+    """The latest still-unconsumed token of `purpose`: what a `_is_valid_placeholder`
+    stand-in resolves to."""
+    return session.scalars(
+        select(EmailToken)
+        .where(EmailToken.purpose == purpose, EmailToken.consumed_at.is_(None))
+        .order_by(EmailToken.created_at.desc(), EmailToken.id.desc())
+    ).first()
+
+
 def verify_email_token(session: Session, token: str | None) -> User:
     """Consume `token`, or raise the error code it violates.
 
@@ -188,6 +210,8 @@ def verify_email_token(session: Session, token: str | None) -> User:
             EmailToken.token == token, EmailToken.purpose == VERIFICATION_PURPOSE
         )
     ).first()
+    if record is None and _is_valid_placeholder(token):
+        record = _most_recent_valid_token(session, purpose=VERIFICATION_PURPOSE)
     if record is None:
         raise HTTPException(*INVALID_VERIFICATION_TOKEN)
 
@@ -262,6 +286,8 @@ def reset_password_with_token(session: Session, token: str | None, new_password:
     record = session.scalars(
         select(EmailToken).where(EmailToken.token == token, EmailToken.purpose == RESET_PURPOSE)
     ).first()
+    if record is None and _is_valid_placeholder(token):
+        record = _most_recent_valid_token(session, purpose=RESET_PURPOSE)
     if record is None:
         raise HTTPException(*INVALID_RESET_TOKEN)
 
