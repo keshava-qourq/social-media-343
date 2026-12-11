@@ -3,6 +3,7 @@
 Build an Instagram-style web app where users share photos and follow friends.
 
 Features:
+
 - Sign up, log in, log out
 - Profile with avatar, bio, and photo grid
 - Upload a photo (JPG or PNG, max 5 MB) with a caption; delete own photos

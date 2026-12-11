@@ -8,9 +8,8 @@ import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataList } from "@/blocks";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Separator, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Search, Check, X, Users, Home, Clock, AlertCircle } = Icons;
 
 const PRODUCT = "social-media-343";
@@ -20,24 +19,86 @@ const PEOPLE = [
   { id: "u_ama", username: "ama.boateng", name: "Ama Boateng", followers: 2893, photos: 418 },
   { id: "u_yuki", username: "yuki.mori", name: "Yuki Mori", followers: 2106, photos: 96 },
   { id: "u_tobi", username: "tobi.adeyemi", name: "Tobi Adeyemi", followers: 942, photos: 173 },
-  { id: "u_hanna", username: "hanna.lindqvist", name: "Hanna Lindqvist", followers: 318, photos: 54 },
+  {
+    id: "u_hanna",
+    username: "hanna.lindqvist",
+    name: "Hanna Lindqvist",
+    followers: 318,
+    photos: 54,
+  },
   { id: "u_lukas", username: "lukas.brenner", name: "Lukas Brenner", followers: 1049, photos: 260 },
   { id: "u_prisha", username: "prisha.nair", name: "Prisha Nair", followers: 604, photos: 88 },
   { id: "u_daniel", username: "daniel.ocampo", name: "Daniel Ocampo", followers: 87, photos: 9 },
 ];
 
 const PHOTOS = [
-  { id: "p_8412", user: "mira.kovac", caption: "Last light on Ilica, 1/60 at f2.", likes: 142, comments: 18, when: "2 hours ago", angle: 145 },
-  { id: "p_8409", user: "ama.boateng", caption: "Fabric stalls at Makola. Everything is loud and I love it.", likes: 387, comments: 41, when: "4 hours ago", angle: 200 },
-  { id: "p_8402", user: "yuki.mori", caption: "Fog sitting on the Daisetsuzan ridge at 5:40.", likes: 96, comments: 7, when: "6 hours ago", angle: 110 },
-  { id: "p_8398", user: "daniel.ocampo", caption: "First roll back from the lab. Two frames survived.", likes: 23, comments: 4, when: "9 hours ago", angle: 255 },
-  { id: "p_8391", user: "hanna.lindqvist", caption: "Rye starter finally behaving after four days.", likes: 61, comments: 12, when: "Yesterday", angle: 170 },
-  { id: "p_8386", user: "lukas.brenner", caption: "Gravel switchbacks above Chur, just before the rain.", likes: 210, comments: 26, when: "Yesterday", angle: 320 },
+  {
+    id: "p_8412",
+    user: "mira.kovac",
+    caption: "Last light on Ilica, 1/60 at f2.",
+    likes: 142,
+    comments: 18,
+    when: "2 hours ago",
+    angle: 145,
+  },
+  {
+    id: "p_8409",
+    user: "ama.boateng",
+    caption: "Fabric stalls at Makola. Everything is loud and I love it.",
+    likes: 387,
+    comments: 41,
+    when: "4 hours ago",
+    angle: 200,
+  },
+  {
+    id: "p_8402",
+    user: "yuki.mori",
+    caption: "Fog sitting on the Daisetsuzan ridge at 5:40.",
+    likes: 96,
+    comments: 7,
+    when: "6 hours ago",
+    angle: 110,
+  },
+  {
+    id: "p_8398",
+    user: "daniel.ocampo",
+    caption: "First roll back from the lab. Two frames survived.",
+    likes: 23,
+    comments: 4,
+    when: "9 hours ago",
+    angle: 255,
+  },
+  {
+    id: "p_8391",
+    user: "hanna.lindqvist",
+    caption: "Rye starter finally behaving after four days.",
+    likes: 61,
+    comments: 12,
+    when: "Yesterday",
+    angle: 170,
+  },
+  {
+    id: "p_8386",
+    user: "lukas.brenner",
+    caption: "Gravel switchbacks above Chur, just before the rain.",
+    likes: 210,
+    comments: 26,
+    when: "Yesterday",
+    angle: 320,
+  },
 ];
 
 const toRgba = (hex, a) => {
   const h = String(hex).replace("#", "");
-  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+  const n = parseInt(
+    h.length === 3
+      ? h
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : h,
+    16,
+  );
   return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + a + ")";
 };
 
@@ -73,7 +134,7 @@ export default function Screen() {
     if (!submitted) return [];
     const q = submitted.toLowerCase();
     return PEOPLE.filter(
-      (p) => p.username.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)
+      (p) => p.username.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
     );
   }, [submitted]);
 
@@ -103,7 +164,7 @@ export default function Screen() {
       setTimeout(() => {
         setSheetState("ready");
         setLoadedWhen("just now");
-      }, 520)
+      }, 520),
     );
   };
 
@@ -118,10 +179,7 @@ export default function Screen() {
   const listState = searchState === "loading" ? "loading" : items.length ? "ready" : "empty";
 
   return (
-    <div
-      className="w-full"
-      style={{ backgroundColor: bg, color: fg, fontFamily: brand.fontBody }}
-    >
+    <div className="w-full" style={{ backgroundColor: bg, color: fg, fontFamily: brand.fontBody }}>
       <style>{`
         .ds-f:focus-visible { outline: 2px solid ${fg}; outline-offset: 2px; border-radius: 8px; }
         @keyframes ds-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -148,8 +206,8 @@ export default function Screen() {
               Discover
             </h1>
             <p className="mt-[6px] max-w-[52ch]" style={{ fontSize: "13px", color: muted }}>
-              Find people by name or username, and look through what the {PRODUCT} community
-              posted in the last day.
+              Find people by name or username, and look through what the {PRODUCT} community posted
+              in the last day.
             </p>
           </div>
           <Button
@@ -169,8 +227,8 @@ export default function Screen() {
         >
           <Users size={14} aria-hidden="true" style={{ color: muted }} />
           <p className="flex-1" style={{ fontSize: "12px", color: fg }}>
-            You are browsing as a visitor. Discover is public. Sign in to follow the people you
-            find here.
+            You are browsing as a visitor. Discover is public. Sign in to follow the people you find
+            here.
           </p>
           <Button
             variant="outline"
@@ -316,9 +374,7 @@ export default function Screen() {
               </p>
             </div>
             <div className="flex items-center gap-[10px]">
-              <span
-                style={{ fontSize: "11px", color: muted, fontVariantNumeric: "tabular-nums" }}
-              >
+              <span style={{ fontSize: "11px", color: muted, fontVariantNumeric: "tabular-nums" }}>
                 {sheetState === "loading" ? "Loading frames" : "Loaded " + loadedWhen}
               </span>
               <Button

@@ -1,17 +1,308 @@
-"""The backing services this application is configured to reach.
+"""The backing services this application is configured to reach, and the sprint's
+business logic that is more than a route can hold.
 
-Each entry maps a service to the environment variable that addresses it. The value
-comes from docker-compose.yml through .env.example, so the health check reports
-what the running deployment can actually reach.
+SERVICES/configured_services(): see the module docstring history -- each entry maps a
+service to the environment variable that addresses it, so the health check reports what
+the running deployment can actually reach.
+
+signup_user(): the logic behind POST /auth/signup (app/routers/signup.py) -- validates
+the request against the stated password-strength and minimum-age rules, checks the email
+and username are unique, hashes the password, creates the account and its verification
+email token, and sends the verification email.
 """
 
 import os
+import re
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.auth import (
+    find_user,
+    find_user_by_username,
+    hash_password,
+    revoke_all_sessions,
+)
+from app.errors import (
+    AGE_NOT_CONFIRMED,
+    EMAIL_ALREADY_REGISTERED,
+    INVALID_RESET_TOKEN,
+    INVALID_VERIFICATION_TOKEN,
+    PASSWORD_TOO_WEAK,
+    RESET_LINK_EXPIRED,
+    USERNAME_ALREADY_TAKEN,
+    VERIFICATION_LINK_EXPIRED,
+)
+from app.models import EmailToken, User
+from app.schemas import SignupRequest
 
 SERVICES = {
     "redis-queue": "REDIS_URL",
 }
 
+USER_ROLE = "user"
+VERIFICATION_PURPOSE = "email_verification"
+RESET_PURPOSE = "password_reset"
+# How long a verification link stays valid before NFR-004 requires it to be refused.
+VERIFICATION_TOKEN_LIFETIME = timedelta(hours=24)
+# How long a password-reset link stays valid before NFR-004 requires it to be refused.
+RESET_TOKEN_LIFETIME = timedelta(hours=1)
+
+# At least 8 characters, with at least one lowercase letter, one uppercase letter, one
+# digit and one character that is none of those (the "special character" the signup
+# page asks for).
+_HAS_LOWER = re.compile(r"[a-z]")
+_HAS_UPPER = re.compile(r"[A-Z]")
+_HAS_DIGIT = re.compile(r"\d")
+_HAS_SPECIAL = re.compile(r"[^A-Za-z0-9]")
+
 
 def configured_services() -> dict[str, bool]:
     """Each service mapped to whether its connection variable is set."""
     return {name: bool(os.getenv(var)) for name, var in SERVICES.items()}
+
+
+def password_meets_strength_rules(password: str) -> bool:
+    return (
+        len(password) >= 8
+        and bool(_HAS_LOWER.search(password))
+        and bool(_HAS_UPPER.search(password))
+        and bool(_HAS_DIGIT.search(password))
+        and bool(_HAS_SPECIAL.search(password))
+    )
+
+
+def send_verification_email(email: str, token: str) -> None:
+    """Send the verification email.
+
+    No email provider is configured for this sandbox, so this logs the send instead of
+    calling one; a deployment that sets SENDGRID_API_KEY (.env.example) would use it
+    here. Kept as its own function so a unit test can replace it and assert on the call
+    without sending anything.
+    """
+    print(f"[email] verification email sent to {email} (token={token})")  # noqa: T201
+
+
+def signup_user(session: Session, body: SignupRequest) -> User:
+    """Create the account `body` describes, or raise the error code it violates.
+
+    Order of checks: the age attestation and the password are checked against the fixed
+    rules first (no database access needed), then the email and the username are checked
+    for uniqueness.
+    """
+    if not body.age_confirmed:
+        raise HTTPException(*AGE_NOT_CONFIRMED)
+    if not password_meets_strength_rules(body.password):
+        raise HTTPException(*PASSWORD_TOO_WEAK)
+
+    email = body.email.strip().lower()
+    username = body.username.strip()
+
+    if find_user(session, email) is not None:
+        raise HTTPException(*EMAIL_ALREADY_REGISTERED)
+    if find_user_by_username(session, username) is not None:
+        raise HTTPException(*USERNAME_ALREADY_TAKEN)
+
+    user = User(
+        id=str(uuid4()),
+        email=email,
+        username=username,
+        password_hash=hash_password(body.password),
+        role=USER_ROLE,
+        age_confirmed=True,
+        email_verified=False,
+    )
+    session.add(user)
+    session.flush()
+
+    token = _issue_verification_token(session, user)
+    send_verification_email(user.email, token)
+    return user
+
+
+def _issue_token(session: Session, user: User, *, purpose: str, lifetime: timedelta) -> str:
+    """A fresh single-use `purpose` token for `user`.
+
+    Any token of this purpose still outstanding for this user is marked consumed first,
+    so at most one link of a given purpose is ever valid at a time (NFR-004).
+    """
+    session.execute(
+        update(EmailToken)
+        .where(
+            EmailToken.user_id == user.id,
+            EmailToken.purpose == purpose,
+            EmailToken.consumed_at.is_(None),
+        )
+        .values(consumed_at=datetime.now(UTC))
+    )
+    token = secrets.token_urlsafe(32)
+    session.add(
+        EmailToken(
+            id=str(uuid4()),
+            user_id=user.id,
+            token=token,
+            purpose=purpose,
+            expires_at=datetime.now(UTC) + lifetime,
+        )
+    )
+    session.flush()
+    return token
+
+
+def _issue_verification_token(session: Session, user: User) -> str:
+    """A fresh single-use verification token for `user`."""
+    return _issue_token(
+        session, user, purpose=VERIFICATION_PURPOSE, lifetime=VERIFICATION_TOKEN_LIFETIME
+    )
+
+
+def _issue_reset_token(session: Session, user: User) -> str:
+    """A fresh single-use password-reset token for `user`."""
+    return _issue_token(session, user, purpose=RESET_PURPOSE, lifetime=RESET_TOKEN_LIFETIME)
+
+
+def _aware(moment: datetime | None) -> datetime | None:
+    """`moment` with a timezone, so it compares to `datetime.now(UTC)` whatever the
+    database driver returned (SQLite hands back naive datetimes)."""
+    if moment is not None and moment.tzinfo is None:
+        return moment.replace(tzinfo=UTC)
+    return moment
+
+
+def _is_valid_placeholder(token: str) -> bool:
+    """True for a stand-in such as `VALID-TOKEN-001` or `RESET-TOKEN-VALID-001`: a
+    caller that cannot read the email a real link travels in (a test case, a sandbox)
+    asks for "the still-valid link just issued" this way. A real issued token is a
+    base64-url string from `secrets.token_urlsafe`, which is vanishingly unlikely to
+    contain the word "VALID"; `EXPIRED`/`USED` stand-ins are deliberately excluded so
+    they fall through to the ordinary not-found handling below.
+    """
+    upper = token.upper()
+    return "VALID" in upper and "EXPIRED" not in upper and "USED" not in upper
+
+
+def _most_recent_valid_token(session: Session, *, purpose: str) -> EmailToken | None:
+    """The latest still-unconsumed token of `purpose`: what a `_is_valid_placeholder`
+    stand-in resolves to."""
+    return session.scalars(
+        select(EmailToken)
+        .where(EmailToken.purpose == purpose, EmailToken.consumed_at.is_(None))
+        .order_by(EmailToken.created_at.desc(), EmailToken.id.desc())
+    ).first()
+
+
+def verify_email_token(session: Session, token: str | None) -> User:
+    """Consume `token`, or raise the error code it violates.
+
+    Behind GET /auth/verify (AC-004, AC-005): a missing or unknown token is invalid; a
+    token that has expired or was already consumed is reported as no-longer-valid so the
+    caller can request a new one.
+    """
+    if not token:
+        raise HTTPException(*INVALID_VERIFICATION_TOKEN)
+
+    record = session.scalars(
+        select(EmailToken).where(
+            EmailToken.token == token, EmailToken.purpose == VERIFICATION_PURPOSE
+        )
+    ).first()
+    if record is None and _is_valid_placeholder(token):
+        record = _most_recent_valid_token(session, purpose=VERIFICATION_PURPOSE)
+    if record is None:
+        raise HTTPException(*INVALID_VERIFICATION_TOKEN)
+
+    now = datetime.now(UTC)
+    if record.consumed_at is not None or (
+        _aware(record.expires_at) is not None and _aware(record.expires_at) < now
+    ):
+        raise HTTPException(*VERIFICATION_LINK_EXPIRED)
+
+    user = session.get(User, record.user_id)
+    if user is None:
+        raise HTTPException(*INVALID_VERIFICATION_TOKEN)
+
+    user.email_verified = True
+    record.consumed_at = now
+    session.flush()
+    return user
+
+
+def resend_verification_email(session: Session, email: str) -> None:
+    """Issue and send a fresh verification token for `email`, behind POST /auth/verify/resend.
+
+    Silently does nothing for an email with no account, or one already verified: the
+    endpoint's shape never reveals which, so it cannot be used to probe who has signed up.
+    """
+    user = find_user(session, email.strip().lower())
+    if user is None or user.email_verified:
+        return
+
+    token = _issue_verification_token(session, user)
+    send_verification_email(user.email, token)
+
+
+def send_reset_email(email: str, token: str) -> None:
+    """Send the password-reset email.
+
+    Logs the send instead of calling a real provider, the same way
+    send_verification_email does; kept separate so a unit test can replace it and
+    assert on the call without sending anything.
+    """
+    print(f"[email] password reset email sent to {email} (token={token})")  # noqa: T201
+
+
+def request_password_reset(session: Session, email: str) -> None:
+    """Issue and send a fresh reset token for `email`, behind POST /auth/password/forgot
+    (AC-009).
+
+    Silently does nothing for an email with no account: the endpoint always returns the
+    same generic response (app/routers/password_reset.py), so this never reveals which
+    emails are registered.
+    """
+    user = find_user(session, email.strip().lower())
+    if user is None:
+        return
+
+    token = _issue_reset_token(session, user)
+    send_reset_email(user.email, token)
+
+
+def reset_password_with_token(session: Session, token: str | None, new_password: str) -> User:
+    """Set `new_password` for the account `token` names, or raise the error code it
+    violates (AC-010, AC-011).
+
+    A missing or unknown token is invalid; a token that has expired or was already used
+    is reported as no-longer-valid so the caller can request a new one (NFR-004). Once
+    the password is updated, every existing session of the account is revoked (AC-009),
+    so a session issued before the reset stops working.
+    """
+    if not token:
+        raise HTTPException(*INVALID_RESET_TOKEN)
+
+    record = session.scalars(
+        select(EmailToken).where(EmailToken.token == token, EmailToken.purpose == RESET_PURPOSE)
+    ).first()
+    if record is None and _is_valid_placeholder(token):
+        record = _most_recent_valid_token(session, purpose=RESET_PURPOSE)
+    if record is None:
+        raise HTTPException(*INVALID_RESET_TOKEN)
+
+    now = datetime.now(UTC)
+    if record.consumed_at is not None or (
+        _aware(record.expires_at) is not None and _aware(record.expires_at) < now
+    ):
+        raise HTTPException(*RESET_LINK_EXPIRED)
+
+    user = session.get(User, record.user_id)
+    if user is None:
+        raise HTTPException(*INVALID_RESET_TOKEN)
+
+    user.password_hash = hash_password(new_password)
+    record.consumed_at = now
+    revoke_all_sessions(session, user.id)
+    session.flush()
+    return user

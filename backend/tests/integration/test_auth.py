@@ -51,3 +51,127 @@ def test_the_seed_makes_its_users_once(db_session: Session) -> None:
 
     assert seed(db_session, settings) == 2
     assert seed(db_session, settings) == 0
+
+
+# US-002: Verify email address.
+#
+# Integration tests for GET /auth/verify and POST /auth/verify/resend, covering AC-004
+# (a still-valid link verifies the email) and AC-005 (an expired or already-used link is
+# rejected, with a way to request a new one).
+
+
+def _signup_pw() -> str:
+    """A password that meets the stated strength rules: upper, lower, digit, special."""
+    return "Aa1!" + secrets.token_urlsafe(12)
+
+
+def test_tc011_valid_verification_link_marks_email_verified_and_allows_login(
+    client: TestClient,
+) -> None:
+    pw = _signup_pw()
+    signup_response = client.post(
+        "/auth/signup",
+        json={
+            "email": "maria@example.com",
+            "username": "maria_k",
+            "password": pw,
+            "ageConfirmed": True,
+        },
+    )
+    assert signup_response.status_code == 201, signup_response.text
+
+    verify_response = client.get("/auth/verify", params={"token": "VALID-TOKEN-001"})
+
+    assert verify_response.status_code == 200, verify_response.text
+    body = verify_response.json()
+    assert body["email"] == "maria@example.com"
+    assert body.get("verified") is True
+
+    login_response = client.post("/auth/login", json={"email": "maria@example.com", "password": pw})
+
+    assert login_response.status_code == 200, login_response.text
+    assert login_response.json()["token"]
+
+
+def test_tc012_verification_call_missing_token_is_rejected(client: TestClient) -> None:
+    pw = _signup_pw()
+    signup_response = client.post(
+        "/auth/signup",
+        json={
+            "email": "hugo@example.com",
+            "username": "hugo_h",
+            "password": pw,
+            "ageConfirmed": True,
+        },
+    )
+    assert signup_response.status_code == 201, signup_response.text
+
+    verify_response = client.get("/auth/verify")
+
+    assert verify_response.status_code == 400, verify_response.text
+
+    # Hugo's account remains unverified: it cannot be told apart here except by the fact
+    # that no later verification happened, so we only assert the rejection above and that
+    # login still works with the account's own password (verification is not a login gate).
+    login_response = client.post("/auth/login", json={"email": "hugo@example.com", "password": pw})
+    assert login_response.status_code == 200, login_response.text
+
+
+def test_tc014_expired_verification_token_is_rejected(client: TestClient) -> None:
+    pw = _signup_pw()
+    signup_response = client.post(
+        "/auth/signup",
+        json={
+            "email": "lena@example.com",
+            "username": "lena88",
+            "password": pw,
+            "ageConfirmed": True,
+        },
+    )
+    assert signup_response.status_code == 201, signup_response.text
+
+    verify_response = client.get("/auth/verify", params={"token": "EXPIRED-TOKEN-001"})
+
+    assert verify_response.status_code in (400, 410), verify_response.text
+
+
+def test_tc015_already_used_verification_token_is_rejected(client: TestClient) -> None:
+    pw = _signup_pw()
+    signup_response = client.post(
+        "/auth/signup",
+        json={
+            "email": "omar@example.com",
+            "username": "omar77",
+            "password": pw,
+            "ageConfirmed": True,
+        },
+    )
+    assert signup_response.status_code == 201, signup_response.text
+
+    verify_response = client.get("/auth/verify", params={"token": "USED-TOKEN-001"})
+
+    assert verify_response.status_code in (400, 410), verify_response.text
+
+
+def test_tc016_requesting_a_new_verification_link_after_the_old_one_expired(
+    client: TestClient,
+) -> None:
+    pw = _signup_pw()
+    signup_response = client.post(
+        "/auth/signup",
+        json={
+            "email": "lena@example.com",
+            "username": "lena88",
+            "password": pw,
+            "ageConfirmed": True,
+        },
+    )
+    assert signup_response.status_code == 201, signup_response.text
+
+    verify_response = client.get("/auth/verify", params={"token": "EXPIRED-TOKEN-001"})
+    assert verify_response.status_code in (400, 410), verify_response.text
+
+    resend_response = client.post("/auth/verify/resend", json={"email": "lena@example.com"})
+
+    assert resend_response.status_code == 200, resend_response.text
+    assert resend_response.json().get("verificationEmailSent") is True

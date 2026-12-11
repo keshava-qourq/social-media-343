@@ -1,5 +1,5 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
-/* eslint-disable @typescript-eslint/no-unused-vars */
+
 import React from "react";
 
 import * as UI from "@/lib/ui";
@@ -8,9 +8,20 @@ import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataForm } from "@/blocks";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const { Button, Card, CardHeader, CardTitle, CardDescription, CardContent, Textarea, Label, Badge, Avatar, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  Textarea,
+  Label,
+  Badge,
+  Avatar,
+  Empty,
+} = UI;
+
 const { Plus, X, Trash, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
 const RING = "inset 0 0 0 1px rgba(28,24,18,0.13)";
@@ -45,10 +56,30 @@ const PHOTOS = [
     thumb: "320 x 320",
     size: "2.4 MB to 418 KB",
     comments: [
-      { id: "c-3101", author: "tomas.lindqvist", body: "That light is doing all the work. Which roll was it?", when: "4h ago" },
-      { id: "c-3102", author: ME, body: "Portra 400, pushed a stop. Market coffee did the rest.", when: "3h ago" },
-      { id: "c-3103", author: "nightmarket.deals", body: "GROW YOUR FOLLOWERS FAST click the link in my bio", when: "2h ago" },
-      { id: "c-3104", author: "ines.farah", body: "Printing this one for the studio wall.", when: "1h ago" },
+      {
+        id: "c-3101",
+        author: "tomas.lindqvist",
+        body: "That light is doing all the work. Which roll was it?",
+        when: "4h ago",
+      },
+      {
+        id: "c-3102",
+        author: ME,
+        body: "Portra 400, pushed a stop. Market coffee did the rest.",
+        when: "3h ago",
+      },
+      {
+        id: "c-3103",
+        author: "nightmarket.deals",
+        body: "GROW YOUR FOLLOWERS FAST click the link in my bio",
+        when: "2h ago",
+      },
+      {
+        id: "c-3104",
+        author: "ines.farah",
+        body: "Printing this one for the studio wall.",
+        when: "1h ago",
+      },
     ],
   },
   {
@@ -66,8 +97,18 @@ const PHOTOS = [
     thumb: "320 x 320",
     size: "3.1 MB to 502 KB",
     comments: [
-      { id: "c-3091", author: "mira.kalnins", body: "Worth the second firing. That green.", when: "1d ago" },
-      { id: "c-3092", author: "jonas.weber", body: "How long did you hold it at top temperature?", when: "22h ago" },
+      {
+        id: "c-3091",
+        author: "mira.kalnins",
+        body: "Worth the second firing. That green.",
+        when: "1d ago",
+      },
+      {
+        id: "c-3092",
+        author: "jonas.weber",
+        body: "How long did you hold it at top temperature?",
+        when: "22h ago",
+      },
     ],
   },
   {
@@ -85,7 +126,12 @@ const PHOTOS = [
     thumb: "320 x 320",
     size: "1.8 MB to 286 KB",
     comments: [
-      { id: "c-3080", author: ME, body: "The bench in the corner is the whole picture.", when: "2d ago" },
+      {
+        id: "c-3080",
+        author: ME,
+        body: "The bench in the corner is the whole picture.",
+        when: "2d ago",
+      },
     ],
   },
   {
@@ -122,10 +168,20 @@ export default function Screen() {
   const [activeId, setActiveId] = React.useState("p-7742");
   const [commentMap, setCommentMap] = React.useState(() => {
     const m = {};
-    PHOTOS.forEach((p) => { m[p.id] = p.comments; });
+    PHOTOS.forEach((p) => {
+      m[p.id] = p.comments;
+    });
     return m;
   });
   const [loadState, setLoadState] = React.useState({});
+  const loadStateRef = React.useRef(loadState);
+  const updateLoadState = React.useCallback((updater) => {
+    setLoadState((s) => {
+      const next = typeof updater === "function" ? updater(s) : updater;
+      loadStateRef.current = next;
+      return next;
+    });
+  }, []);
   const [tick, setTick] = React.useState(0);
   const [draft, setDraft] = React.useState("");
   const [draftError, setDraftError] = React.useState("");
@@ -140,19 +196,19 @@ export default function Screen() {
   const comments = commentMap[activeId] || [];
 
   React.useEffect(() => {
-    if (loadState[activeId] === "ready") return;
-    setLoadState((s) => ({ ...s, [activeId]: "loading" }));
+    if (loadStateRef.current[activeId] === "ready") return;
+    updateLoadState((s) => ({ ...s, [activeId]: "loading" }));
     const t = setTimeout(() => {
       const left = failures.current[activeId] || 0;
       if (left > 0) {
         failures.current[activeId] = left - 1;
-        setLoadState((s) => ({ ...s, [activeId]: "error" }));
+        updateLoadState((s) => ({ ...s, [activeId]: "error" }));
       } else {
-        setLoadState((s) => ({ ...s, [activeId]: "ready" }));
+        updateLoadState((s) => ({ ...s, [activeId]: "ready" }));
       }
     }, 420);
     return () => clearTimeout(t);
-  }, [activeId, tick]);
+  }, [activeId, tick, updateLoadState]);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -162,7 +218,10 @@ export default function Screen() {
 
   React.useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "Escape") { setConfirm(null); setReport(null); }
+      if (e.key === "Escape") {
+        setConfirm(null);
+        setReport(null);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -171,23 +230,35 @@ export default function Screen() {
   const toggleLike = () => {
     setPhotos((list) =>
       list.map((p) =>
-        p.id === activeId ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p
-      )
+        p.id === activeId ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p,
+      ),
     );
   };
 
   const postComment = (e) => {
     e.preventDefault();
     const body = draft.trim();
-    if (!body) { setDraftError("Write something first. A comment can't be empty."); return; }
+    if (!body) {
+      setDraftError("Write something first. A comment can't be empty.");
+      return;
+    }
     if (body.length > COMMENT_LIMIT) {
-      setDraftError("That comment is " + body.length + " characters. Trim it to " + COMMENT_LIMIT + " or fewer and post again.");
+      setDraftError(
+        "That comment is " +
+          body.length +
+          " characters. Trim it to " +
+          COMMENT_LIMIT +
+          " or fewer and post again.",
+      );
       return;
     }
     setDraftError("");
     setCommentMap((m) => ({
       ...m,
-      [activeId]: [...(m[activeId] || []), { id: "c-" + Date.now(), author: ME, body, when: "Just now" }],
+      [activeId]: [
+        ...(m[activeId] || []),
+        { id: "c-" + Date.now(), author: ME, body, when: "Just now" },
+      ],
     }));
     setDraft("");
     setToast("Comment posted.");
@@ -199,7 +270,10 @@ export default function Screen() {
       setPhotos((list) => list.map((p) => (p.id === confirm.id ? { ...p, removed: true } : p)));
       setToast("Photo deleted. The display and thumbnail versions were removed from storage.");
     } else {
-      setCommentMap((m) => ({ ...m, [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id) }));
+      setCommentMap((m) => ({
+        ...m,
+        [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id),
+      }));
       setToast("Comment deleted.");
     }
     setConfirm(null);
@@ -207,15 +281,27 @@ export default function Screen() {
 
   const sendReport = (values) => {
     setReported((r) => [...r, report.kind + ":" + report.id]);
-    setToast("Report sent: " + (values.reason || REASONS[4]) + ". A moderator reviews it within a day.");
+    setToast(
+      "Report sent: " + (values.reason || REASONS[4]) + ". A moderator reviews it within a day.",
+    );
     setReport(null);
   };
 
   const isReported = (kind, id) => reported.indexOf(kind + ":" + id) > -1;
   const canvas = (p) => ({
     backgroundImage:
-      "radial-gradient(120% 90% at " + p.light + ", rgba(236,229,214,0.82) 0%, rgba(236,229,214,0) 58%)," +
-      "linear-gradient(" + p.angle + "deg, " + brand.primaryColor + " 0%, " + brand.neutralColor + " 54%, " + brand.accentColor + " 100%)",
+      "radial-gradient(120% 90% at " +
+      p.light +
+      ", rgba(236,229,214,0.82) 0%, rgba(236,229,214,0) 58%)," +
+      "linear-gradient(" +
+      p.angle +
+      "deg, " +
+      brand.primaryColor +
+      " 0%, " +
+      brand.neutralColor +
+      " 54%, " +
+      brand.accentColor +
+      " 100%)",
   });
 
   const chip = {
@@ -226,13 +312,27 @@ export default function Screen() {
     color: brand.neutralColor,
     fontVariantNumeric: "tabular-nums",
   };
-  const cardStyle = { backgroundColor: SURFACE, boxShadow: RING, borderRadius: "8px", border: "none" };
-  const primaryBtn = { backgroundColor: brand.primaryColor, color: brand.backgroundColor, borderRadius: "8px" };
+  const cardStyle = {
+    backgroundColor: SURFACE,
+    boxShadow: RING,
+    borderRadius: "8px",
+    border: "none",
+  };
+  const primaryBtn = {
+    backgroundColor: brand.primaryColor,
+    color: brand.backgroundColor,
+    borderRadius: "8px",
+  };
 
   return (
     <div
       className="min-h-full w-full"
-      style={{ backgroundColor: brand.backgroundColor, color: brand.primaryColor, fontFamily: brand.fontBody, fontSize: "13px" }}
+      style={{
+        backgroundColor: brand.backgroundColor,
+        color: brand.primaryColor,
+        fontFamily: brand.fontBody,
+        fontSize: "13px",
+      }}
     >
       <style>{CSS}</style>
       <div className="mx-auto w-full max-w-[780px] px-[14px] py-[22px]">
@@ -246,21 +346,38 @@ export default function Screen() {
 
         <header className="mt-[8px] flex flex-wrap items-end justify-between gap-[12px]">
           <div>
-            <h1 className="font-semibold tracking-tight" style={{ fontSize: "20px", fontFamily: brand.fontHeading }}>
+            <h1
+              className="font-semibold tracking-tight"
+              style={{ fontSize: "20px", fontFamily: brand.fontHeading }}
+            >
               Photo detail
             </h1>
-            <p className="mt-[6px]" style={{ fontSize: "12px", color: brand.neutralColor, fontVariantNumeric: "tabular-nums" }}>
+            <p
+              className="mt-[6px]"
+              style={{
+                fontSize: "12px",
+                color: brand.neutralColor,
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
               {photo.id} · posted {photo.posted}
             </p>
           </div>
           <div className="flex items-center gap-[8px]">
-            <Badge style={{ fontSize: "11px" }}>{photo.removed ? "Deleted" : photo.mine ? "Your photo" : "Published"}</Badge>
+            <Badge style={{ fontSize: "11px" }}>
+              {photo.removed ? "Deleted" : photo.mine ? "Your photo" : "Published"}
+            </Badge>
             {photo.mine ? (
               !photo.removed && (
                 <Button
                   variant="secondary"
                   className="sm343-focus sm343-tap"
-                  style={{ borderRadius: "8px", boxShadow: RING, backgroundColor: "transparent", color: brand.primaryColor }}
+                  style={{
+                    borderRadius: "8px",
+                    boxShadow: RING,
+                    backgroundColor: "transparent",
+                    color: brand.primaryColor,
+                  }}
                   onClick={() => setConfirm({ kind: "photo", id: photo.id })}
                 >
                   <Trash size={14} aria-hidden="true" /> Delete photo
@@ -270,8 +387,15 @@ export default function Screen() {
               <Button
                 variant="secondary"
                 className="sm343-focus sm343-tap"
-                style={{ borderRadius: "8px", boxShadow: RING, backgroundColor: "transparent", color: brand.primaryColor }}
-                onClick={() => setReport({ kind: "photo", id: photo.id, label: "the photo by @" + photo.owner })}
+                style={{
+                  borderRadius: "8px",
+                  boxShadow: RING,
+                  backgroundColor: "transparent",
+                  color: brand.primaryColor,
+                }}
+                onClick={() =>
+                  setReport({ kind: "photo", id: photo.id, label: "the photo by @" + photo.owner })
+                }
               >
                 <AlertCircle size={14} aria-hidden="true" /> Report photo
               </Button>
@@ -280,7 +404,12 @@ export default function Screen() {
         </header>
 
         {confirm && (
-          <Card role="alertdialog" aria-label="Confirm deletion" className="sm343-rise mt-[12px]" style={cardStyle}>
+          <Card
+            role="alertdialog"
+            aria-label="Confirm deletion"
+            className="sm343-rise mt-[12px]"
+            style={cardStyle}
+          >
             <CardContent className="p-[14px]">
               <p className="font-semibold" style={{ fontSize: "14px" }}>
                 {confirm.kind === "photo" ? "Delete this photo?" : "Delete this comment?"}
@@ -291,7 +420,12 @@ export default function Screen() {
                   : "It disappears from this photo for everyone who reads the comments."}
               </p>
               <div className="mt-[12px] flex gap-[8px]">
-                <Button className="sm343-focus sm343-tap" style={primaryBtn} onClick={runConfirm} autoFocus>
+                <Button
+                  className="sm343-focus sm343-tap"
+                  style={primaryBtn}
+                  onClick={runConfirm}
+                  autoFocus
+                >
                   {confirm.kind === "photo" ? "Delete photo" : "Delete comment"}
                 </Button>
                 <Button
@@ -319,7 +453,8 @@ export default function Screen() {
               {isReported(report.kind, report.id) ? (
                 <div>
                   <p style={{ color: brand.neutralColor }}>
-                    You already reported this on 8 Dec 2026. It's in the moderation queue, so there is nothing more to do.
+                    You already reported this on 8 Dec 2026. It's in the moderation queue, so there
+                    is nothing more to do.
                   </p>
                   <Button
                     variant="ghost"
@@ -334,8 +469,19 @@ export default function Screen() {
                 <>
                   <DataForm
                     fields={[
-                      { key: "reason", label: "Why are you reporting this?", type: "select", required: true, options: REASONS },
-                      { key: "detail", label: "Anything a moderator should know (optional)", type: "textarea", placeholder: "Add context, up to 300 characters" },
+                      {
+                        key: "reason",
+                        label: "Why are you reporting this?",
+                        type: "select",
+                        required: true,
+                        options: REASONS,
+                      },
+                      {
+                        key: "detail",
+                        label: "Anything a moderator should know (optional)",
+                        type: "textarea",
+                        placeholder: "Add context, up to 300 characters",
+                      },
                     ]}
                     submitLabel="Send report"
                     successMessage="Report sent."
@@ -363,7 +509,11 @@ export default function Screen() {
                   title="This photo is gone"
                   description="You deleted it. The original, display and thumbnail versions were removed from storage, and the likes and comments went with it."
                   action={
-                    <Button className="sm343-focus sm343-tap" style={primaryBtn} onClick={() => navigate("profile")}>
+                    <Button
+                      className="sm343-focus sm343-tap"
+                      style={primaryBtn}
+                      onClick={() => navigate("profile")}
+                    >
                       Back to your profile
                     </Button>
                   }
@@ -397,7 +547,9 @@ export default function Screen() {
 
               <div className="p-[14px]">
                 <div className="flex flex-wrap items-center gap-[6px]">
-                  <span style={{ fontSize: "10px", color: brand.neutralColor }}>Versions in storage</span>
+                  <span style={{ fontSize: "10px", color: brand.neutralColor }}>
+                    Versions in storage
+                  </span>
                   <span style={chip}>Display {photo.display}</span>
                   <span style={chip}>Thumbnail {photo.thumb}</span>
                   <span style={chip}>{photo.size}</span>
@@ -413,25 +565,45 @@ export default function Screen() {
                     className="sm343-focus sm343-tap"
                     style={
                       photo.liked
-                        ? { backgroundColor: brand.accentColor, color: brand.backgroundColor, borderRadius: "50px" }
-                        : { backgroundColor: "transparent", color: brand.primaryColor, boxShadow: RING, borderRadius: "50px" }
+                        ? {
+                            backgroundColor: brand.accentColor,
+                            color: brand.backgroundColor,
+                            borderRadius: "50px",
+                          }
+                        : {
+                            backgroundColor: "transparent",
+                            color: brand.primaryColor,
+                            boxShadow: RING,
+                            borderRadius: "50px",
+                          }
                     }
                     onClick={toggleLike}
                   >
-                    {photo.liked ? <CheckCircle size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                    {photo.liked ? (
+                      <CheckCircle size={14} aria-hidden="true" />
+                    ) : (
+                      <Plus size={14} aria-hidden="true" />
+                    )}
                     {photo.liked ? "Liked" : "Like"}
                   </Button>
                   <span style={{ fontSize: "13px", fontVariantNumeric: "tabular-nums" }}>
                     <strong>{photo.likes}</strong> likes
                   </span>
-                  <span style={{ fontSize: "13px", color: brand.neutralColor, fontVariantNumeric: "tabular-nums" }}>
+                  <span
+                    style={{
+                      fontSize: "13px",
+                      color: brand.neutralColor,
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
                     {comments.length} comments
                   </span>
                 </div>
 
                 {!photo.mine && (
                   <p className="mt-[10px]" style={{ fontSize: "11px", color: brand.neutralColor }}>
-                    Only @{photo.owner} can delete this photo. If something is wrong with it, report it and a moderator will look.
+                    Only @{photo.owner} can delete this photo. If something is wrong with it, report
+                    it and a moderator will look.
                   </p>
                 )}
               </div>
@@ -439,7 +611,11 @@ export default function Screen() {
 
             <section className="mt-[22px]" aria-labelledby="comments-heading">
               <div className="flex items-baseline justify-between gap-[12px]">
-                <h2 id="comments-heading" className="font-semibold" style={{ fontSize: "14px", fontFamily: brand.fontHeading }}>
+                <h2
+                  id="comments-heading"
+                  className="font-semibold"
+                  style={{ fontSize: "14px", fontFamily: brand.fontHeading }}
+                >
                   Comments
                 </h2>
                 <span style={{ fontSize: "11px", color: brand.neutralColor }}>
@@ -459,18 +635,39 @@ export default function Screen() {
                       value={draft}
                       aria-invalid={draftError ? "true" : "false"}
                       aria-describedby="comment-count comment-error"
-                      onChange={(e) => { setDraft(e.target.value); if (draftError) setDraftError(""); }}
+                      onChange={(e) => {
+                        setDraft(e.target.value);
+                        if (draftError) setDraftError("");
+                      }}
                       className="sm343-focus mt-[6px] w-full"
-                      style={{ backgroundColor: SUNKEN, boxShadow: RING, border: "none", borderRadius: "8px", fontSize: "13px", padding: "10px" }}
+                      style={{
+                        backgroundColor: SUNKEN,
+                        boxShadow: RING,
+                        border: "none",
+                        borderRadius: "8px",
+                        fontSize: "13px",
+                        padding: "10px",
+                      }}
                       placeholder="Say something about this photo"
                     />
                     {draftError && (
-                      <p id="comment-error" className="sm343-rise mt-[6px] flex items-start gap-[6px]" style={{ fontSize: "12px", color: brand.primaryColor }}>
+                      <p
+                        id="comment-error"
+                        className="sm343-rise mt-[6px] flex items-start gap-[6px]"
+                        style={{ fontSize: "12px", color: brand.primaryColor }}
+                      >
                         <AlertCircle size={13} aria-hidden="true" /> {draftError}
                       </p>
                     )}
                     <div className="mt-[10px] flex items-center justify-between gap-[12px]">
-                      <span id="comment-count" style={{ fontSize: "11px", color: brand.neutralColor, fontVariantNumeric: "tabular-nums" }}>
+                      <span
+                        id="comment-count"
+                        style={{
+                          fontSize: "11px",
+                          color: brand.neutralColor,
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
                         {draft.length} / {COMMENT_LIMIT}
                       </span>
                       <Button type="submit" className="sm343-focus sm343-tap" style={primaryBtn}>
@@ -485,11 +682,24 @@ export default function Screen() {
                 {state === "loading" && (
                   <ul className="animate-pulse">
                     {[0, 1, 2].map((i) => (
-                      <li key={i} className="flex gap-[10px] border-t py-[12px] first:border-t-0" style={{ borderColor: HAIR }}>
-                        <span className="h-[32px] w-[32px] shrink-0 rounded-full" style={{ backgroundColor: SUNKEN }} />
+                      <li
+                        key={i}
+                        className="flex gap-[10px] border-t py-[12px] first:border-t-0"
+                        style={{ borderColor: HAIR }}
+                      >
+                        <span
+                          className="h-[32px] w-[32px] shrink-0 rounded-full"
+                          style={{ backgroundColor: SUNKEN }}
+                        />
                         <span className="w-full">
-                          <span className="block h-[10px] w-[120px] rounded-[50px]" style={{ backgroundColor: SUNKEN }} />
-                          <span className="mt-[8px] block h-[10px] w-full rounded-[50px]" style={{ backgroundColor: SUNKEN }} />
+                          <span
+                            className="block h-[10px] w-[120px] rounded-[50px]"
+                            style={{ backgroundColor: SUNKEN }}
+                          />
+                          <span
+                            className="mt-[8px] block h-[10px] w-full rounded-[50px]"
+                            style={{ backgroundColor: SUNKEN }}
+                          />
                         </span>
                       </li>
                     ))}
@@ -499,13 +709,21 @@ export default function Screen() {
                 {state === "error" && (
                   <Card style={cardStyle} role="alert">
                     <CardContent className="p-[14px]">
-                      <p className="flex items-center gap-[6px] font-semibold" style={{ fontSize: "14px" }}>
+                      <p
+                        className="flex items-center gap-[6px] font-semibold"
+                        style={{ fontSize: "14px" }}
+                      >
                         <AlertCircle size={14} aria-hidden="true" /> Comments didn't load
                       </p>
                       <p className="mt-[6px]" style={{ color: brand.neutralColor }}>
-                        The connection dropped while fetching comments for {photo.id}. The photo and your draft are untouched.
+                        The connection dropped while fetching comments for {photo.id}. The photo and
+                        your draft are untouched.
                       </p>
-                      <Button className="sm343-focus sm343-tap mt-[12px]" style={primaryBtn} onClick={() => setTick((t) => t + 1)}>
+                      <Button
+                        className="sm343-focus sm343-tap mt-[12px]"
+                        style={primaryBtn}
+                        onClick={() => setTick((t) => t + 1)}
+                      >
                         Try again
                       </Button>
                     </CardContent>
@@ -517,7 +735,11 @@ export default function Screen() {
                     <CardContent className="p-[22px]">
                       <Empty
                         title="No comments yet"
-                        description={"Nobody has written on this photo. Be the first: @" + photo.owner + " will see it straight away."}
+                        description={
+                          "Nobody has written on this photo. Be the first: @" +
+                          photo.owner +
+                          " will see it straight away."
+                        }
                       />
                     </CardContent>
                   </Card>
@@ -537,16 +759,28 @@ export default function Screen() {
                           <Avatar name={c.author} className="shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="flex flex-wrap items-center gap-[8px]">
-                              <span className="font-semibold" style={{ fontSize: "13px" }}>@{c.author}</span>
-                              <span style={{ fontSize: "11px", color: brand.neutralColor }}>{c.when}</span>
+                              <span className="font-semibold" style={{ fontSize: "13px" }}>
+                                @{c.author}
+                              </span>
+                              <span style={{ fontSize: "11px", color: brand.neutralColor }}>
+                                {c.when}
+                              </span>
                               {mine && <Badge style={{ fontSize: "10px" }}>You</Badge>}
                               {isReported("comment", c.id) && (
-                                <Badge style={{ fontSize: "10px", backgroundColor: brand.accentColor, color: brand.backgroundColor }}>
+                                <Badge
+                                  style={{
+                                    fontSize: "10px",
+                                    backgroundColor: brand.accentColor,
+                                    color: brand.backgroundColor,
+                                  }}
+                                >
                                   Reported
                                 </Badge>
                               )}
                             </p>
-                            <p className="mt-[6px]" style={{ lineHeight: 1.55 }}>{c.body}</p>
+                            <p className="mt-[6px]" style={{ lineHeight: 1.55 }}>
+                              {c.body}
+                            </p>
                             <div className="mt-[6px] flex flex-wrap gap-[12px]">
                               {canDelete && (
                                 <button
@@ -562,7 +796,13 @@ export default function Screen() {
                                 <button
                                   className="sm343-focus sm343-tap inline-flex items-center gap-[6px]"
                                   style={{ fontSize: "12px", color: brand.neutralColor }}
-                                  onClick={() => setReport({ kind: "comment", id: c.id, label: "the comment by @" + c.author })}
+                                  onClick={() =>
+                                    setReport({
+                                      kind: "comment",
+                                      id: c.id,
+                                      label: "the comment by @" + c.author,
+                                    })
+                                  }
                                 >
                                   <AlertCircle size={12} aria-hidden="true" /> Report
                                 </button>
@@ -580,29 +820,41 @@ export default function Screen() {
         )}
 
         <section className="mt-[22px]" aria-labelledby="more-heading">
-          <h2 id="more-heading" className="font-semibold" style={{ fontSize: "14px", fontFamily: brand.fontHeading }}>
+          <h2
+            id="more-heading"
+            className="font-semibold"
+            style={{ fontSize: "14px", fontFamily: brand.fontHeading }}
+          >
             Other photos from this week
           </h2>
           <p className="mt-[6px]" style={{ fontSize: "11px", color: brand.neutralColor }}>
             Grids use the thumbnail version. Opening one loads the display version above.
           </p>
           <ul className="mt-[10px] flex flex-wrap gap-[8px]">
-            {photos.filter((p) => !p.removed).map((p) => (
-              <li key={p.id}>
-                <button
-                  aria-label={"Open photo " + p.id + " by " + p.owner}
-                  aria-current={p.id === activeId ? "true" : undefined}
-                  className="sm343-focus block h-[72px] w-[72px] overflow-hidden transition-transform duration-200 hover:-translate-y-[2px]"
-                  style={{
-                    ...canvas(p),
-                    borderRadius: "8px",
-                    boxShadow: p.id === activeId ? "inset 0 0 0 3px " + brand.accentColor : RING,
-                    transitionTimingFunction: "cubic-bezier(0.2,0.8,0.2,1)",
-                  }}
-                  onClick={() => { setActiveId(p.id); setDraft(""); setDraftError(""); setReport(null); setConfirm(null); }}
-                />
-              </li>
-            ))}
+            {photos
+              .filter((p) => !p.removed)
+              .map((p) => (
+                <li key={p.id}>
+                  <button
+                    aria-label={"Open photo " + p.id + " by " + p.owner}
+                    aria-current={p.id === activeId ? "true" : undefined}
+                    className="sm343-focus block h-[72px] w-[72px] overflow-hidden transition-transform duration-200 hover:-translate-y-[2px]"
+                    style={{
+                      ...canvas(p),
+                      borderRadius: "8px",
+                      boxShadow: p.id === activeId ? "inset 0 0 0 3px " + brand.accentColor : RING,
+                      transitionTimingFunction: "cubic-bezier(0.2,0.8,0.2,1)",
+                    }}
+                    onClick={() => {
+                      setActiveId(p.id);
+                      setDraft("");
+                      setDraftError("");
+                      setReport(null);
+                      setConfirm(null);
+                    }}
+                  />
+                </li>
+              ))}
           </ul>
         </section>
       </div>
@@ -622,7 +874,12 @@ export default function Screen() {
         >
           <CheckCircle size={14} aria-hidden="true" />
           <span>{toast}</span>
-          <button className="sm343-focus" aria-label="Dismiss message" onClick={() => setToast("")} style={{ color: brand.backgroundColor }}>
+          <button
+            className="sm343-focus"
+            aria-label="Dismiss message"
+            onClick={() => setToast("")}
+            style={{ color: brand.backgroundColor }}
+          >
             <X size={14} aria-hidden="true" />
           </button>
         </div>
