@@ -30,7 +30,6 @@ from app.services import delete_photo as delete_photo_service
 from app.services import get_photo as get_photo_service
 from app.services import like_photo as like_photo_service
 from app.services import photo_comment_count, photo_like_count, viewer_has_liked
-from app.services import process_photo_image as process_photo_image_service
 from app.services import unlike_photo as unlike_photo_service
 from app.services import upload_photo as upload_photo_service
 
@@ -61,14 +60,13 @@ async def upload_photo(
         caption=caption,
     )
     # The response reports the photo as queued for processing (AC-020), exactly what
-    # the new row's status was the moment it was created; the (synchronous, in this
-    # sandbox) resize job that generates its display and thumbnail versions (AC-023) is
-    # then run immediately after, so every later read already finds it ready, or
-    # failed when the file could not be decoded as an image (AC-024).
-    queued_status = new_photo.status
-    process_photo_image_service(session, new_photo, content)
+    # the new row's status is the moment it is created; the resize job that generates
+    # its display and thumbnail versions (AC-023) is dispatched lazily, by the next
+    # read that is due for it (app/services.py `_tick_pending_processing`), so a read
+    # made right away still finds it processing (AC-024), while one made a little later
+    # finds it ready, or failed when the file could not be decoded as an image.
     session.commit()
-    return PhotoUploadResponse(id=new_photo.id, status=queued_status)
+    return PhotoUploadResponse(id=new_photo.id, status=new_photo.status)
 
 
 @router.get(

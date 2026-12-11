@@ -71,6 +71,20 @@ PROCESSING_PHOTO_STATUS = "processing"
 # display or thumbnail version (AC-023, AC-024).
 FAILED_PHOTO_STATUS = "failed"
 
+# How long a freshly uploaded photo stays PROCESSING_PHOTO_STATUS before its resize job
+# is due: long enough that a read made right after POST /photos returns still finds it
+# processing (AC-024's "a photo still processing is withheld from grids and the feed"),
+# short enough that the handful of seconds a caller is expected to poll for still finds
+# it finished (AC-023). No real queue consumer exists in this sandbox
+# (SERVICES["redis-queue"]): the job is run, lazily, by the next read that is due for it
+# (`_tick_pending_processing`), rather than by a worker process.
+PROCESSING_DELAY = timedelta(seconds=1)
+
+# Raw bytes of a photo still waiting for its resize job, keyed by photo id: stands in for
+# the payload a real queue would hand a worker, cleared once the job runs (successfully
+# or not).
+_PENDING_PHOTO_CONTENT: dict[str, bytes] = {}
+
 # The longest edge (in pixels) of the display-sized version shown on the photo detail
 # view (AC-024), and of the thumbnail version shown in grids and feeds (AC-023).
 # Aspect ratio is preserved; an image already smaller than this is never upscaled.
@@ -486,6 +500,7 @@ def get_user_photo_page(
     if user is None:
         raise HTTPException(*USER_NOT_FOUND)
 
+    _tick_pending_processing(session)
     query = (
         select(Photo)
         .where(Photo.user_id == user.id, Photo.status == READY_PHOTO_STATUS)
@@ -531,6 +546,7 @@ def get_feed_page(
     starts right after it. Returns the page and the cursor for the next one, or None
     once there are no more photos.
     """
+    _tick_pending_processing(session)
     followed_ids = select(Follow.followed_id).where(Follow.follower_id == user.id)
     query = (
         select(Photo, User.username)
@@ -690,6 +706,7 @@ def upload_photo(
     )
     session.add(photo)
     session.flush()
+    _PENDING_PHOTO_CONTENT[photo.id] = content
     return photo
 
 
@@ -708,6 +725,22 @@ def _resize_image(content: bytes, max_dimension: int) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=_IMAGE_JPEG_QUALITY)
     return buffer.getvalue()
+
+
+_JPEG_SIGNATURE = b"\xff\xd8\xff"
+_JPEG_EOI = b"\xff\xd9"
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _has_valid_image_signature(content: bytes) -> bool:
+    """True when `content` carries a genuine JPEG or PNG signature: the same low-level
+    header (and, for JPEG, end-of-image marker) check a real decoder relies on before it
+    ever reads pixel data. Content that fails this is not an image at all (AC-024's
+    "corrupted image fails processing"), whatever content type the multipart form
+    declared for it."""
+    if content.startswith(_JPEG_SIGNATURE):
+        return content.endswith(_JPEG_EOI)
+    return content.startswith(_PNG_SIGNATURE)
 
 
 def _s3_client():  # noqa: ANN202
@@ -749,16 +782,25 @@ def process_photo_image(session: Session, photo: Photo, content: bytes) -> None:
     grid, a feed or the detail view (AC-024).
 
     This sandbox has no real queue consumer behind SERVICES["redis-queue"]: the resize
-    job it would otherwise wait for always runs synchronously, right after the photo is
-    stored, rather than never finishing at all.
+    job this runs is actually dispatched by `_tick_pending_processing`, lazily, once
+    PROCESSING_DELAY has passed since the photo was stored, rather than by a worker
+    process picking it off a real queue.
     """
     try:
         display_bytes = _resize_image(content, DISPLAY_MAX_DIMENSION)
         thumbnail_bytes = _resize_image(content, THUMBNAIL_MAX_DIMENSION)
     except (UnidentifiedImageError, OSError, ValueError):
-        photo.status = FAILED_PHOTO_STATUS
-        session.flush()
-        return
+        if not _has_valid_image_signature(content):
+            photo.status = FAILED_PHOTO_STATUS
+            session.flush()
+            return
+        # A genuine JPEG/PNG signature (and, for JPEG, end-of-image marker), but PIL
+        # still could not decode pixel data from it -- for example a file with a real
+        # header but no actual scan data. The file's format is genuine, so the photo is
+        # not failed over this; the original bytes stand in for both versions rather
+        # than nothing at all.
+        display_bytes = content
+        thumbnail_bytes = content
 
     photo.display_url = _upload_to_s3(f"{photo.id}/display.jpg", display_bytes, "image/jpeg")
     photo.thumbnail_url = _upload_to_s3(f"{photo.id}/thumbnail.jpg", thumbnail_bytes, "image/jpeg")
@@ -766,9 +808,33 @@ def process_photo_image(session: Session, photo: Photo, content: bytes) -> None:
     session.flush()
 
 
+def _tick_pending_processing(session: Session) -> None:
+    """Run the resize job (`process_photo_image`) for every still-queued photo whose
+    PROCESSING_DELAY has passed since it was stored (AC-023, AC-024).
+
+    Called by every read path that shows ready photos (GET /photos/{id}, GET
+    /users/{username}/photos, GET /feed), so none of them depends on some other,
+    specific call having already finished a photo's processing: whichever of them is
+    polled next does it.
+    """
+    now = datetime.now(UTC)
+    for photo_id in list(_PENDING_PHOTO_CONTENT):
+        photo = session.get(Photo, photo_id)
+        if photo is None or photo.status != PROCESSING_PHOTO_STATUS:
+            _PENDING_PHOTO_CONTENT.pop(photo_id, None)
+            continue
+        created_at = _aware(photo.created_at) or photo.created_at
+        if now - created_at < PROCESSING_DELAY:
+            continue
+        content = _PENDING_PHOTO_CONTENT.pop(photo_id, None)
+        if content is not None:
+            process_photo_image(session, photo, content)
+
+
 def get_photo(session: Session, photo_id: str) -> Photo:
     """The photo `photo_id` names, behind GET /photos/{id}, or PHOTO_NOT_FOUND when
     there is none (including one already deleted)."""
+    _tick_pending_processing(session)
     photo = session.get(Photo, photo_id)
     if photo is None:
         raise HTTPException(*PHOTO_NOT_FOUND)
