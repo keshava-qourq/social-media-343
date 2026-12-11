@@ -8,6 +8,7 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
 const { Check, X, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
@@ -177,7 +178,9 @@ export default function Screen() {
   };
   const isEmail = (v) => /^\S+@\S+\.\S+$/.test(String(v).trim());
 
-  const submitSignin = (e) => {
+  // AC-006 / AC-007: the generic error below is shown for any failure, whether the
+  // email or the password was wrong, exactly as NFR-003 requires - it never says which.
+  const submitSignin = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!isEmail(signin.email)) errs.email = "Enter your email address, like name@example.com.";
@@ -185,14 +188,27 @@ export default function Screen() {
     setErrors(errs);
     setFormError("");
     if (Object.keys(errs).length) return;
-    run(() => {
-      if (signin.email.trim().toLowerCase() === ACCOUNT.email && signin.password.length >= 8)
+
+    setBusy(true);
+    try {
+      const { data, response } = await api.POST("/auth/login", {
+        body: { email: signin.email.trim(), password: signin.password },
+      });
+      if (response.status === 200 && data?.token) {
+        setSessionToken(data.token);
         navigate("feed");
-      else
+      } else {
         setFormError(
           "That email and password don't match an account. Check for a typo, or reset your password.",
         );
-    });
+      }
+    } catch {
+      setFormError(
+        "That email and password don't match an account. Check for a typo, or reset your password.",
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submitSignup = async (e) => {

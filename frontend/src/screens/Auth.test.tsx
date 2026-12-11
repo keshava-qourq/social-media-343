@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
+import { getSessionToken } from "@/lib/api";
 import Auth from "./Auth";
 
 // The screen calls the API only through the generated client (src/api/client.ts).
@@ -63,6 +64,65 @@ function fillValidSignup(
   });
   fireEvent.click(screen.getByLabelText("I am 13 years old or older."));
 }
+
+function renderSignin() {
+  render(
+    <MemoryRouter initialEntries={["/auth"]}>
+      <Routes>
+        <Route path="/auth" element={<Auth />} />
+        <Route path="/feed" element={<div>Home feed screen</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function fillSignin(email: string, password: string) {
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
+}
+
+// The tab strip's "Sign in" button is always rendered first in the DOM, before the
+// sign-in form's own "Sign in" submit button exists.
+function signinSubmitButton() {
+  const matches = screen.getAllByRole("button", { name: "Sign in" });
+  return matches[matches.length - 1];
+}
+
+describe("Auth - sign in", () => {
+  it("[AC-006] authenticates and takes the user to the home feed on success", async () => {
+    const token = `tok_${crypto.randomUUID()}`;
+    postMock.mockReset().mockResolvedValue({ data: { token }, response: { status: 200 } });
+
+    renderSignin();
+    fillSignin("lena.koch@fastmail.de", testPassword());
+    fireEvent.click(signinSubmitButton());
+
+    await waitFor(() => {
+      expect(screen.getByText("Home feed screen")).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith("/auth/login", {
+      body: { email: "lena.koch@fastmail.de", password: expect.any(String) },
+    });
+    expect(getSessionToken()).toBe(token);
+  });
+
+  it("[AC-007] rejects an incorrect email or password with one generic error that names no field", async () => {
+    postMock.mockReset().mockResolvedValue({ data: undefined, response: { status: 401 } });
+
+    renderSignin();
+    fillSignin("lena.koch@fastmail.de", "wrong-password-value");
+    fireEvent.click(signinSubmitButton());
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "That email and password don't match an account. Check for a typo, or reset your password.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Home feed screen")).not.toBeInTheDocument();
+  });
+});
 
 describe("Auth - signup", () => {
   it("[AC-001] creates the account and shows the confirm-email step on success", async () => {

@@ -7,6 +7,8 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataTable, DataList } from "@/blocks";
+import { api } from "@/api/client";
+import { clearSessionToken } from "@/lib/api";
 
 const { Button, Input, Textarea, Label, Select, Avatar, Tabs } = UI;
 
@@ -287,6 +289,7 @@ export default function Screen() {
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [confirmText, setConfirmText] = React.useState("");
   const [deleted, setDeleted] = React.useState(false);
+  const [loggingOut, setLoggingOut] = React.useState(false);
 
   const tUp = React.useRef(null);
   const tSess = React.useRef(null);
@@ -420,6 +423,21 @@ export default function Screen() {
       setSessState("ready");
       setChecked("Just now");
     }, 800);
+  };
+
+  // AC-008: ending the session must happen whether or not the API call to revoke the
+  // token succeeds, so a flaky request never leaves the user unable to log out locally.
+  const logOut = async () => {
+    setLoggingOut(true);
+    try {
+      await api.POST("/auth/logout");
+    } catch {
+      // The session token is cleared below regardless: logging out ends it locally.
+    } finally {
+      clearSessionToken();
+      setLoggingOut(false);
+      navigate("auth");
+    }
   };
 
   const endOthers = () => {
@@ -1034,9 +1052,10 @@ export default function Screen() {
               variant="ghost"
               className="min-h-[44px] px-[14px]"
               style={{ ...quietBtn, marginTop: "10px" }}
-              onClick={() => navigate("auth")}
+              disabled={loggingOut}
+              onClick={logOut}
             >
-              Log out
+              {loggingOut ? "Logging out..." : "Log out"}
             </Button>
           </div>
 

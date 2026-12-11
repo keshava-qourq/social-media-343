@@ -24,3 +24,15 @@ VERIFICATION_LINK_EXPIRED = (
     status.HTTP_410_GONE,
     "This verification link is no longer valid. Request a new one.",
 )
+INVALID_CREDENTIALS = (
+    status.HTTP_401_UNAUTHORIZED,
+    "Incorrect email or password.",
+)
+ACCOUNT_BANNED = (
+    status.HTTP_403_FORBIDDEN,
+    "This account has been banned.",
+)
+NO_ACTIVE_SESSION = (
+    status.HTTP_401_UNAUTHORIZED,
+    "There is no active session to log out.",
+)

@@ -57,3 +57,9 @@ class ResendVerificationRequest(ApiModel):
 
 class ResendVerificationResponse(ApiModel):
     verification_email_sent: bool = True
+
+
+class LogoutResponse(ApiModel):
+    """What POST /auth/logout returns once the current session token is revoked."""
+
+    revoked: bool = True

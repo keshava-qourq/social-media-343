@@ -34,6 +34,12 @@
               }
             }
           },
+          "401": {
+            "description": "Incorrect email or password."
+          },
+          "403": {
+            "description": "This account has been banned."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -172,6 +178,35 @@
         }
       }
     },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no active session to log out."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/auth/signup": {
       "post": {
         "tags": [
@@ -298,6 +333,18 @@
           "token"
         ],
         "title": "LoginResponse"
+      },
+      "LogoutResponse": {
+        "properties": {
+          "revoked": {
+            "type": "boolean",
+            "title": "Revoked",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "LogoutResponse",
+        "description": "What POST /auth/logout returns once the current session token is revoked."
       },
       "ResendVerificationRequest": {
         "properties": {
