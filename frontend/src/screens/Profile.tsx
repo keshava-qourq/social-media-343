@@ -17,7 +17,7 @@ const { Plus, Check, ChevronRight, ChevronDown, Edit, Upload } = Icons;
 
 const ME = "lina.ferraro";
 const BIO_MAX = 160;
-const CAPTION_MAX = 300;
+const CAPTION_MAX = 2200;
 
 // Demo switcher only: which public profile the screen is pointed at (AC-016, AC-017).
 // The profile's own fields, follower/following counts and photo grid always come from
@@ -115,6 +115,8 @@ export default function Screen() {
   const [up, setUp] = React.useState({ file: null, caption: "", errFile: "", errCaption: "" });
   const [busy, setBusy] = React.useState(false);
   const [pending, setPending] = React.useState(null);
+  const [deletingPhoto, setDeletingPhoto] = React.useState(false);
+  const [deletePhotoError, setDeletePhotoError] = React.useState("");
   const [edit, setEdit] = React.useState({
     name: "",
     bio: "",
@@ -305,7 +307,12 @@ export default function Screen() {
     }
   };
 
-  const submitUpload = (e) => {
+  // AC-020 / AC-021 / AC-022: a JPG/PNG of 5MB or less with a caption within the
+  // length limit is sent to POST /photos and, once accepted, appears at the top of
+  // the grid; a wrong type/size or an overlong caption is rejected before the call
+  // is made (and, should the API still reject it, by the message it returns) and the
+  // allowed formats, size limit or maximum caption length are stated.
+  const submitUpload = async (e) => {
     e.preventDefault();
     const f = up.file;
     let errFile = "",
@@ -323,30 +330,74 @@ export default function Screen() {
       return;
     }
     setBusy(true);
-    tUp.current = setTimeout(() => {
-      const fresh = {
-        id: "p-" + (920 + list.length),
-        thumbnail_url: null,
-        created_at: new Date().toISOString(),
-      };
-      setPhotos((prev) => [fresh, ...prev]);
+    try {
+      const form = new FormData();
+      form.append("photo", f);
+      form.append("caption", up.caption);
+      const { data, response } = await api.POST("/photos", { body: form });
+      if (response.status === 201 && data) {
+        const fresh = {
+          id: data.id,
+          thumbnail_url: null,
+          created_at: new Date().toISOString(),
+        };
+        setPhotos((prev) => [fresh, ...prev]);
+        setUploadOpen(false);
+        setUp({ file: null, caption: "", errFile: "", errCaption: "" });
+        setNotice({
+          kind: "ok",
+          text: "Uploaded. The display and thumbnail versions are being made now.",
+        });
+      } else {
+        let detail = "";
+        try {
+          detail = String((await response.clone().json())?.detail || "");
+        } catch {
+          detail = "";
+        }
+        if (/caption/i.test(detail)) {
+          setUp((u) => ({ ...u, errCaption: detail, errFile: "" }));
+        } else {
+          setUp((u) => ({
+            ...u,
+            errFile: detail || "That photo could not be uploaded. Try again.",
+            errCaption: "",
+          }));
+        }
+      }
+    } catch {
+      setUp((u) => ({ ...u, errFile: "That photo could not be uploaded. Try again." }));
+    } finally {
       setBusy(false);
-      setUploadOpen(false);
-      setUp({ file: null, caption: "", errFile: "", errCaption: "" });
-      setNotice({
-        kind: "ok",
-        text: "Uploaded. The display and thumbnail versions are being made now.",
-      });
-    }, 700);
+    }
   };
 
-  const confirmDeletePhoto = () => {
-    setPhotos((prev) => prev.filter((x) => x.id !== pending.id));
-    setNotice({
-      kind: "ok",
-      text: "Deleted “" + pending.caption + "”. It is off your profile and out of every feed.",
-    });
-    setPending(null);
+  // AC-025: deleting a photo you own calls DELETE /photos/{id}; once the API confirms
+  // it, the photo and its stored versions are gone and it no longer appears on this
+  // profile. AC-026: this action is only ever offered for your own photos (the actions
+  // list passed to the grid below is `undefined` when `own` is false).
+  const confirmDeletePhoto = async () => {
+    setDeletingPhoto(true);
+    setDeletePhotoError("");
+    try {
+      const { response } = await api.DELETE("/photos/{id}", {
+        params: { path: { id: pending.id } },
+      });
+      if (response.status === 200) {
+        setPhotos((prev) => prev.filter((x) => x.id !== pending.id));
+        setNotice({
+          kind: "ok",
+          text: "Deleted “" + pending.caption + "”. It is off your profile and out of every feed.",
+        });
+        setPending(null);
+      } else {
+        setDeletePhotoError("That photo could not be deleted. Try again.");
+      }
+    } catch {
+      setDeletePhotoError("That photo could not be deleted. Try again.");
+    } finally {
+      setDeletingPhoto(false);
+    }
   };
 
   // AC-018 / AC-019: saving validates the bio length (and, if a new avatar was picked,
@@ -859,7 +910,10 @@ export default function Screen() {
               aria-label="Confirm photo deletion"
               tabIndex={-1}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setPending(null);
+                if (e.key === "Escape") {
+                  setPending(null);
+                  setDeletePhotoError("");
+                }
               }}
               className="pf-in"
               style={{
@@ -874,19 +928,29 @@ export default function Screen() {
                 Delete “{pending.caption}”? The original, display and thumbnail files are removed
                 from storage and the photo leaves every feed. This cannot be undone.
               </p>
+              {deletePhotoError ? (
+                <p role="alert" style={{ fontSize: "12px", fontWeight: 600, marginTop: "8px" }}>
+                  {deletePhotoError}
+                </p>
+              ) : null}
               <div className="flex gap-[8px]" style={{ marginTop: "10px" }}>
                 <Button
                   className="min-h-[44px] px-[14px]"
-                  style={primaryBtn}
+                  style={{ ...primaryBtn, opacity: deletingPhoto ? 0.7 : 1 }}
+                  disabled={deletingPhoto}
                   onClick={confirmDeletePhoto}
                 >
-                  Delete photo
+                  {deletingPhoto ? "Deleting…" : "Delete photo"}
                 </Button>
                 <Button
                   variant="ghost"
                   className="min-h-[44px] px-[14px]"
                   style={quietBtn}
-                  onClick={() => setPending(null)}
+                  disabled={deletingPhoto}
+                  onClick={() => {
+                    setPending(null);
+                    setDeletePhotoError("");
+                  }}
                 >
                   Keep it
                 </Button>
@@ -917,7 +981,10 @@ export default function Screen() {
             onItemClick={() => navigate("photo-detail")}
             actions={own ? [{ key: "delete", label: "Delete" }] : undefined}
             onAction={(key, item) => {
-              if (key === "delete") setPending({ id: item.id, caption: item.title });
+              if (key === "delete") {
+                setPending({ id: item.id, caption: item.title });
+                setDeletePhotoError("");
+              }
             }}
           />
         </section>

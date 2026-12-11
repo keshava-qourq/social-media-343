@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Feed */
+        get: operations["get_feed_feed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{username}/follow": {
         parameters: {
             query?: never;
@@ -150,6 +167,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Photo */
+        post: operations["upload_photo_photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/photos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Photo */
+        delete: operations["delete_photo_photos__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/profile": {
         parameters: {
             query?: never;
@@ -195,6 +246,27 @@ export interface paths {
         put?: never;
         /** Logout */
         post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ban User
+         * @description Bans the user `user_id` names and revokes every still-active session of theirs,
+         *     so that account's prior sessions can no longer reach a protected endpoint (AC-013).
+         */
+        post: operations["ban_user_admin_users__user_id__ban_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -252,6 +324,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Users
+         * @description Search public profiles by username or name (AC-040). A term matching no public
+         *     profile returns an empty list, the empty-state of AC-041, not an error.
+         */
+        get: operations["search_users_search_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -284,6 +377,25 @@ export interface components {
             /** Avatarurl */
             avatarUrl: string;
         };
+        /**
+         * BanUserResponse
+         * @description What POST /admin/users/{id}/ban returns once the account is banned and every
+         *     still-active session of theirs is revoked (AC-013).
+         */
+        BanUserResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Banned
+             * @default true
+             */
+            banned: boolean;
+            /**
+             * Sessionsrevoked
+             * @default true
+             */
+            sessionsRevoked: boolean;
+        };
         /** Body_update_avatar_me_avatar_put */
         Body_update_avatar_me_avatar_put: {
             /**
@@ -291,6 +403,16 @@ export interface components {
              * Format: binary
              */
             avatar: string;
+        };
+        /** Body_upload_photo_photos_post */
+        Body_upload_photo_photos_post: {
+            /**
+             * Photo
+             * Format: binary
+             */
+            photo: string;
+            /** Caption */
+            caption: string;
         };
         /** CurrentUser */
         CurrentUser: {
@@ -316,6 +438,59 @@ export interface components {
              * @default true
              */
             deleted: boolean;
+        };
+        /**
+         * DeletePhotoResponse
+         * @description What DELETE /photos/{id} returns once the photo and its stored versions are
+         *     removed (AC-025).
+         */
+        DeletePhotoResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+        };
+        /**
+         * FeedPhoto
+         * @description One photo in the caller's home feed (AC-030): a followed user's ready photo with
+         *     the caption, like count and comment count shown alongside it.
+         */
+        FeedPhoto: {
+            /** Id */
+            id: string;
+            /** Authorusername */
+            authorUsername: string;
+            /** Thumbnailurl */
+            thumbnailUrl?: string | null;
+            /** Caption */
+            caption: string;
+            /** Likecount */
+            likeCount: number;
+            /** Commentcount */
+            commentCount: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
+         * FeedResponse
+         * @description What GET /feed returns: the caller's followed users' ready photos, newest first
+         *     (AC-030), cursor paginated for infinite scroll. When there is nothing to show -
+         *     following no one, or no followed user has posted - `photos` is empty and
+         *     `empty_state_message` carries the prompt to find and follow users (AC-031).
+         */
+        FeedResponse: {
+            /** Photos */
+            photos: components["schemas"]["FeedPhoto"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+            /** Emptystatemessage */
+            emptyStateMessage?: string | null;
         };
         /**
          * FollowResponse
@@ -403,6 +578,21 @@ export interface components {
             createdAt: string;
         };
         /**
+         * PhotoUploadResponse
+         * @description What POST /photos returns once a valid JPG/PNG upload within the size and caption
+         *     limits is accepted (AC-020): the new photo's id, queued for the resize job that makes
+         *     it "ready".
+         */
+        PhotoUploadResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @default processing
+             */
+            status: string;
+        };
+        /**
          * PublicProfileResponse
          * @description What GET /users/{username} returns: the public profile fields a visitor sees
          *     (AC-016). Never returned for a banned or deleted account (AC-016's "hidden if
@@ -451,6 +641,18 @@ export interface components {
              * @default true
              */
             passwordReset: boolean;
+        };
+        /**
+         * SearchUsersResponse
+         * @description What GET /search/users returns: public profiles whose username or name matches
+         *     the search term (AC-040). An empty list is the no-results empty-state of AC-041,
+         *     not an error.
+         */
+        SearchUsersResponse: {
+            /** Profiles */
+            profiles: components["schemas"]["PublicProfileResponse"][];
+            /** Emptystatemessage */
+            emptyStateMessage?: string | null;
         };
         /** SignupRequest */
         SignupRequest: {
@@ -709,6 +911,38 @@ export interface operations {
             };
         };
     };
+    get_feed_feed_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     follow_user_users__username__follow_post: {
         parameters: {
             query?: never;
@@ -865,6 +1099,91 @@ export interface operations {
             };
         };
     };
+    upload_photo_photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_photo_photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUploadResponse"];
+                };
+            };
+            /** @description Caption must be 2200 characters or fewer. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_photo_photos__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletePhotoResponse"];
+                };
+            };
+            /** @description You can only delete your own photos. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_profile_me_profile_patch: {
         parameters: {
             query?: never;
@@ -951,6 +1270,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ban_user_admin_users__user_id__ban_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BanUserResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -1059,6 +1416,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_users_search_users_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchUsersResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -602,6 +602,191 @@ describe("Profile - follow/unfollow (AC-027, AC-028, AC-029)", () => {
   });
 });
 
+async function openUploadForm() {
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Upload photo" })).toBeInTheDocument();
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
+}
+
+describe("Profile - photo upload (AC-020, AC-021, AC-022)", () => {
+  beforeEach(() => {
+    postMock.mockReset();
+  });
+
+  it("[AC-020] uploads a JPG within the size limit with a caption and shows it on the profile", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    postMock.mockResolvedValue({
+      data: { id: "p-new-1", status: "processing" },
+      response: { status: 201 },
+    });
+
+    renderProfile();
+    await openUploadForm();
+
+    const file = new File(["img-bytes"], "sunset.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Photo file"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("Caption"), {
+      target: { value: "A plain-text caption." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Share photo" }));
+
+    await waitFor(() => {
+      expect(postMock).toHaveBeenCalled();
+    });
+    const [calledPath, calledOptions] = postMock.mock.calls[0];
+    expect(calledPath).toBe("/photos");
+    expect(calledOptions.body).toBeInstanceOf(FormData);
+    expect(calledOptions.body.get("photo")).toBe(file);
+    expect(calledOptions.body.get("caption")).toBe("A plain-text caption.");
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Uploaded. The display and thumbnail versions are being made now."),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-021] rejects a file that is not JPG/PNG and states the allowed formats and size limit", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await openUploadForm();
+
+    const file = new File(["gif-bytes"], "clip.gif", { type: "image/gif" });
+    fireEvent.change(screen.getByLabelText("Photo file"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Share photo" }));
+
+    expect(
+      screen.getByText("That file is not a JPG or PNG. Those are the two formats we store."),
+    ).toBeInTheDocument();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-021] rejects a file over 5MB and states the size limit", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await openUploadForm();
+
+    const bigFile = new File([new Uint8Array(6 * 1024 * 1024)], "huge.png", {
+      type: "image/png",
+    });
+    fireEvent.change(screen.getByLabelText("Photo file"), { target: { files: [bigFile] } });
+    fireEvent.click(screen.getByRole("button", { name: "Share photo" }));
+
+    expect(screen.getByText("That file is 6.0 MB. The limit is 5 MB.")).toBeInTheDocument();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-022] rejects a caption longer than the allowed length and states the maximum", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+
+    renderProfile();
+    await openUploadForm();
+
+    const file = new File(["img-bytes"], "sunset.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Photo file"), { target: { files: [file] } });
+    const tooLong = "x".repeat(2201);
+    fireEvent.change(screen.getByLabelText("Caption"), { target: { value: tooLong } });
+    fireEvent.click(screen.getByRole("button", { name: "Share photo" }));
+
+    expect(
+      screen.getByText("Captions are 2200 characters or fewer. Yours is 2201."),
+    ).toBeInTheDocument();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+});
+
+async function openDeletePhotoFlow() {
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /^Delete / })).toBeInTheDocument();
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^Delete / }));
+}
+
+describe("Profile - delete own photo (AC-025, AC-026)", () => {
+  beforeEach(() => {
+    deleteMock.mockReset();
+  });
+
+  it("[AC-025] calls DELETE /photos/{id} and removes the photo from the grid on success", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      photos: [
+        {
+          id: "p-918",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
+        },
+      ],
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "p-918", deleted: true },
+      response: { status: 200 },
+    });
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    await openDeletePhotoFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Deleted .* It is off your profile and out of every feed\./),
+      ).toBeInTheDocument();
+    });
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/photos/{id}",
+      expect.objectContaining({ params: { path: { id: "p-918" } } }),
+    );
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("[AC-025] keeps the photo and shows an error when the delete call fails", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    mockProfileApi({
+      photos: [
+        {
+          id: "p-918",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
+        },
+      ],
+    });
+    deleteMock.mockRejectedValue(new Error("network down"));
+
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("Your photo grid")).toBeInTheDocument();
+    });
+
+    await openDeletePhotoFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("That photo could not be deleted. Try again.")).toBeInTheDocument();
+    });
+    expect(document.querySelectorAll("img")).toHaveLength(1);
+  });
+
+  it("[AC-026] offers no delete action on another user's photos", async () => {
+    setSessionToken(`tok_${crypto.randomUUID()}`);
+    renderProfile();
+    await waitFor(() => {
+      expect(screen.getByText("@lina.ferraro")).toBeInTheDocument();
+    });
+
+    await openOtherProfile();
+
+    expect(screen.queryByRole("button", { name: /^Delete / })).not.toBeInTheDocument();
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("Profile - privacy policy and age notice (AC-015)", () => {
   it("[AC-015] lets the user read the privacy policy from account settings", async () => {
     setSessionToken(`tok_${crypto.randomUUID()}`);

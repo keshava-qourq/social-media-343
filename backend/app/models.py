@@ -1,11 +1,23 @@
 """SQLAlchemy models: one class per entity in the approved data model."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+
+def _now() -> datetime:
+    """The current instant, read fresh for each row.
+
+    Not `func.now()`: inside one PostgreSQL transaction, `now()` is frozen to the
+    transaction's start, so two photos inserted in the same test transaction (each
+    wrapped in a savepoint, never its own transaction - see tests/conftest.py) would
+    otherwise get the identical `created_at`, and "newest first" (AC-030) would have
+    nothing but an unrelated id to break the tie.
+    """
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -14,6 +26,7 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     username: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
     age_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -55,9 +68,10 @@ class Photo(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     thumbnail_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    caption: Mapped[str] = mapped_column(String(2200), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ready")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        DateTime(timezone=True), server_default=func.now(), default=_now, nullable=False
     )
 
 
@@ -70,6 +84,36 @@ class Follow(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     follower_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     followed_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Like(Base):
+    """One user's like on a photo (counted for the `like_count` of a home feed entry,
+    AC-030). Liking is idempotent elsewhere; this table only ever holds one row per
+    (user, photo) pair."""
+
+    __tablename__ = "likes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    photo_id: Mapped[str] = mapped_column(String(36), ForeignKey("photos.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Comment(Base):
+    """One user's comment on a photo (counted for the `comment_count` of a home feed
+    entry, AC-030)."""
+
+    __tablename__ = "comments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    photo_id: Mapped[str] = mapped_column(String(36), ForeignKey("photos.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    body: Mapped[str] = mapped_column(String(2200), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

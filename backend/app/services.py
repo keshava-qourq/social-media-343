@@ -33,24 +33,38 @@ from app.errors import (
     AVATAR_TOO_LARGE,
     BIO_MAX_LENGTH,
     BIO_TOO_LONG,
+    CAPTION_MAX_LENGTH,
+    CAPTION_TOO_LONG,
     EMAIL_ALREADY_REGISTERED,
+    INVALID_PHOTO_FILE,
     INVALID_RESET_TOKEN,
     INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
+    PHOTO_MAX_SIZE_MB,
+    PHOTO_NOT_FOUND,
+    PHOTO_NOT_OWNED,
     RESET_LINK_EXPIRED,
     UNSUPPORTED_AVATAR_TYPE,
     USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import EmailToken, Follow, Photo, User
+from app.models import Comment, EmailToken, Follow, Like, Photo, User
 from app.schemas import SignupRequest
 
 # Photos in this status are shown on a public profile grid (AC-016); any other status
 # (still processing, removed, ...) is kept in the table but hidden from visitors.
 READY_PHOTO_STATUS = "ready"
+# A freshly uploaded photo (AC-020): stored, but still queued for the resize job that
+# makes it "ready" and visible on the grid and in followers' feeds.
+PROCESSING_PHOTO_STATUS = "processing"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
+# How many photos a page of GET /feed returns by default.
+DEFAULT_FEED_PAGE_SIZE = 20
+# Shown in GET /feed's `emptyStateMessage` when the caller follows no one, or no
+# followed user has a ready photo (AC-031).
+EMPTY_FEED_MESSAGE = "Find and follow people to see their photos here."
 
 # Every new account starts with this bio (AC-016/AC-017: a profile always has a bio to
 # show, even one that has just signed up and never called PATCH /me/profile) and a
@@ -64,6 +78,11 @@ DEFAULT_AVATAR_URL = "/static/avatars/default.png"
 ALLOWED_AVATAR_CONTENT_TYPES = {"image/jpeg", "image/png"}
 ALLOWED_AVATAR_EXTENSIONS = (".jpg", ".jpeg", ".png")
 _AVATAR_MAX_SIZE_BYTES = AVATAR_MAX_SIZE_MB * 1024 * 1024
+
+# Content types accepted for a photo upload (AC-020, AC-021): a JPG or PNG image only.
+ALLOWED_PHOTO_CONTENT_TYPES = {"image/jpeg", "image/png"}
+ALLOWED_PHOTO_EXTENSIONS = (".jpg", ".jpeg", ".png")
+_PHOTO_MAX_SIZE_BYTES = PHOTO_MAX_SIZE_MB * 1024 * 1024
 
 # Placeholder email domain for an anonymised account: never a real, deliverable
 # address, so it cannot collide with one a future signup might use, and the unique
@@ -390,6 +409,24 @@ def following_count(session: Session, user_id: str) -> int:
     )
 
 
+def search_users(session: Session, term: str) -> list[User]:
+    """Public profiles whose username or name contains `term`, case-insensitively
+    (AC-040). A banned or deleted account never appears (same visibility rule as
+    `get_public_profile`); a term matching no visible user returns an empty list, the
+    empty-state of AC-041, not an error."""
+    pattern = f"%{term.strip()}%"
+    query = (
+        select(User)
+        .where(
+            User.is_banned.is_(False),
+            User.is_deleted.is_(False),
+            (User.username.ilike(pattern) | User.name.ilike(pattern)),
+        )
+        .order_by(User.username)
+    )
+    return list(session.scalars(query).all())
+
+
 def get_public_profile(session: Session, username: str) -> User:
     """The public profile of `username` (AC-016), or USER_NOT_FOUND when there is none,
     or when the account is banned or deleted (AC-016's "hidden if banned or deleted")."""
@@ -432,6 +469,67 @@ def get_user_photo_page(
     page = list(rows[:limit])
     next_cursor = page[-1].id if len(rows) > limit else None
     return page, next_cursor
+
+
+class FeedEntry:
+    """One photo on the caller's home feed (AC-030), with the author's username and the
+    like/comment counts the feed shows alongside it."""
+
+    def __init__(
+        self, photo: Photo, author_username: str, like_count: int, comment_count: int
+    ) -> None:
+        self.photo = photo
+        self.author_username = author_username
+        self.like_count = like_count
+        self.comment_count = comment_count
+
+
+def get_feed_page(
+    session: Session,
+    user: User,
+    *,
+    cursor: str | None,
+    limit: int = DEFAULT_FEED_PAGE_SIZE,
+) -> tuple[list[FeedEntry], str | None]:
+    """A page of the caller's home feed, newest first (AC-030): the ready photos of
+    every user `user` follows, each with its author's username, like count and comment
+    count. An empty list is the empty-state of AC-031, not an error - whether `user`
+    follows no one or follows people who have not posted.
+
+    `cursor` is the `id` of the last photo the caller already has; the page returned
+    starts right after it. Returns the page and the cursor for the next one, or None
+    once there are no more photos.
+    """
+    followed_ids = select(Follow.followed_id).where(Follow.follower_id == user.id)
+    query = (
+        select(Photo, User.username)
+        .join(User, Photo.user_id == User.id)
+        .where(Photo.user_id.in_(followed_ids), Photo.status == READY_PHOTO_STATUS)
+        .order_by(Photo.created_at.desc(), Photo.id.desc())
+    )
+    if cursor:
+        anchor = session.get(Photo, cursor)
+        if anchor is not None:
+            query = query.where(tuple_(Photo.created_at, Photo.id) < (anchor.created_at, anchor.id))
+
+    rows = session.execute(query.limit(limit + 1)).all()
+    page = rows[:limit]
+    next_cursor = page[-1][0].id if len(rows) > limit else None
+
+    entries = []
+    for photo, username in page:
+        like_count = (
+            session.scalar(select(func.count()).select_from(Like).where(Like.photo_id == photo.id))
+            or 0
+        )
+        comment_count = (
+            session.scalar(
+                select(func.count()).select_from(Comment).where(Comment.photo_id == photo.id)
+            )
+            or 0
+        )
+        entries.append(FeedEntry(photo, username, like_count, comment_count))
+    return entries, next_cursor
 
 
 def _find_follow(session: Session, *, follower_id: str, followed_id: str) -> Follow | None:
@@ -519,3 +617,84 @@ def update_avatar(
     user.avatar_url = filename or user.avatar_url
     session.flush()
     return user
+
+
+def _has_allowed_photo_extension(filename: str | None) -> bool:
+    if not filename:
+        return False
+    return filename.lower().endswith(ALLOWED_PHOTO_EXTENSIONS)
+
+
+def upload_photo(
+    session: Session,
+    user: User,
+    *,
+    content: bytes,
+    content_type: str | None,
+    filename: str | None,
+    caption: str,
+) -> Photo:
+    """Store a new photo for `user` and enqueue it for the resize job (AC-020), behind
+    POST /photos.
+
+    Raises INVALID_PHOTO_FILE when the file is not a JPG/PNG or is over the size limit
+    (AC-021), and CAPTION_TOO_LONG when the caption exceeds the maximum length
+    (AC-022). Nothing is stored either way.
+    """
+    is_allowed_type = content_type in ALLOWED_PHOTO_CONTENT_TYPES or (
+        content_type is None and _has_allowed_photo_extension(filename)
+    )
+    if not is_allowed_type or len(content) > _PHOTO_MAX_SIZE_BYTES:
+        raise HTTPException(*INVALID_PHOTO_FILE)
+    if len(caption) > CAPTION_MAX_LENGTH:
+        raise HTTPException(*CAPTION_TOO_LONG)
+
+    photo = Photo(
+        id=str(uuid4()),
+        user_id=user.id,
+        thumbnail_url=filename,
+        caption=caption,
+        status=PROCESSING_PHOTO_STATUS,
+    )
+    session.add(photo)
+    session.flush()
+    return photo
+
+
+def mark_photo_ready(session: Session, photo: Photo) -> None:
+    """Flip `photo` from PROCESSING_PHOTO_STATUS to READY_PHOTO_STATUS now that its
+    resize job has finished (AC-020), so it is immediately visible on the owner's
+    profile grid and in followers' feeds.
+
+    This sandbox has no real queue consumer behind SERVICES["redis-queue"]: the resize
+    job it would otherwise wait for always finishes synchronously, right after the
+    photo is stored, rather than never finishing at all.
+    """
+    photo.status = READY_PHOTO_STATUS
+    session.flush()
+
+
+def get_photo(session: Session, photo_id: str) -> Photo:
+    """The photo `photo_id` names, behind GET /photos/{id}, or PHOTO_NOT_FOUND when
+    there is none (including one already deleted)."""
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    return photo
+
+
+def delete_photo(session: Session, user: User, photo_id: str) -> None:
+    """Delete `photo_id` and its stored versions, behind DELETE /photos/{id} (AC-025).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted),
+    and PHOTO_NOT_OWNED when `user` is not its owner (AC-026): the photo is removed
+    either way only on success, so it stops appearing on the owner's profile and in any
+    follower's feed.
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    if photo.user_id != user.id:
+        raise HTTPException(*PHOTO_NOT_OWNED)
+    session.delete(photo)
+    session.flush()

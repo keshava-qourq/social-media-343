@@ -147,6 +147,56 @@ class AvatarUploadResponse(ApiModel):
     avatar_url: str
 
 
+class PhotoUploadResponse(ApiModel):
+    """What POST /photos returns once a valid JPG/PNG upload within the size and caption
+    limits is accepted (AC-020): the new photo's id, queued for the resize job that makes
+    it "ready"."""
+
+    id: str
+    status: str = "processing"
+
+
+class DeletePhotoResponse(ApiModel):
+    """What DELETE /photos/{id} returns once the photo and its stored versions are
+    removed (AC-025)."""
+
+    id: str
+    deleted: bool = True
+
+
+class FeedPhoto(ApiModel):
+    """One photo in the caller's home feed (AC-030): a followed user's ready photo with
+    the caption, like count and comment count shown alongside it."""
+
+    id: str
+    author_username: str
+    thumbnail_url: str | None = None
+    caption: str
+    like_count: int
+    comment_count: int
+    created_at: datetime
+
+
+class FeedResponse(ApiModel):
+    """What GET /feed returns: the caller's followed users' ready photos, newest first
+    (AC-030), cursor paginated for infinite scroll. When there is nothing to show -
+    following no one, or no followed user has posted - `photos` is empty and
+    `empty_state_message` carries the prompt to find and follow users (AC-031)."""
+
+    photos: list[FeedPhoto]
+    next_cursor: str | None = None
+    empty_state_message: str | None = None
+
+
+class SearchUsersResponse(ApiModel):
+    """What GET /search/users returns: public profiles whose username or name matches
+    the search term (AC-040). An empty list is the no-results empty-state of AC-041,
+    not an error."""
+
+    profiles: list[PublicProfileResponse]
+    empty_state_message: str | None = None
+
+
 class FollowResponse(ApiModel):
     """What POST /users/{username}/follow returns (AC-027). Following your own username
     is a no-op (AC-029): `following` reads false and no relationship is created."""

@@ -7,29 +7,13 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataList } from "@/blocks";
+import { api } from "@/api/client";
 
 const { Button, Input, Label, Separator, Empty } = UI;
 
 const { Search, Check, X, Users, Home, Clock, AlertCircle } = Icons;
 
 const PRODUCT = "social-media-343";
-
-const PEOPLE = [
-  { id: "u_mira", username: "mira.kovac", name: "Mira Kovač", followers: 1284, photos: 212 },
-  { id: "u_ama", username: "ama.boateng", name: "Ama Boateng", followers: 2893, photos: 418 },
-  { id: "u_yuki", username: "yuki.mori", name: "Yuki Mori", followers: 2106, photos: 96 },
-  { id: "u_tobi", username: "tobi.adeyemi", name: "Tobi Adeyemi", followers: 942, photos: 173 },
-  {
-    id: "u_hanna",
-    username: "hanna.lindqvist",
-    name: "Hanna Lindqvist",
-    followers: 318,
-    photos: 54,
-  },
-  { id: "u_lukas", username: "lukas.brenner", name: "Lukas Brenner", followers: 1049, photos: 260 },
-  { id: "u_prisha", username: "prisha.nair", name: "Prisha Nair", followers: 604, photos: 88 },
-  { id: "u_daniel", username: "daniel.ocampo", name: "Daniel Ocampo", followers: 87, photos: 9 },
-];
 
 const PHOTOS = [
   {
@@ -122,7 +106,10 @@ export default function Screen() {
 
   const [query, setQuery] = React.useState("");
   const [submitted, setSubmitted] = React.useState(null);
+  // idle | loading | ready | error
   const [searchState, setSearchState] = React.useState("idle");
+  const [results, setResults] = React.useState([]);
+  const [emptyMessage, setEmptyMessage] = React.useState("");
   const [fieldError, setFieldError] = React.useState("");
   const [sheetState, setSheetState] = React.useState("ready");
   const [loadedWhen, setLoadedWhen] = React.useState("4 minutes ago");
@@ -130,15 +117,9 @@ export default function Screen() {
 
   React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  const results = React.useMemo(() => {
-    if (!submitted) return [];
-    const q = submitted.toLowerCase();
-    return PEOPLE.filter(
-      (p) => p.username.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
-    );
-  }, [submitted]);
-
-  const runSearch = (event) => {
+  // AC-040 / AC-041: matching public profiles, or the no-results empty-state, always come
+  // from GET /search/users, never from a mock.
+  const runSearch = async (event) => {
     event.preventDefault();
     const q = query.trim().replace(/^@/, "");
     if (q.length < 2) {
@@ -148,13 +129,33 @@ export default function Screen() {
     setFieldError("");
     setSubmitted(q);
     setSearchState("loading");
-    timers.current.push(setTimeout(() => setSearchState("ready"), 420));
+    try {
+      const { data, response } = await api.GET("/search/users", { params: { query: { q } } });
+      if (response.status === 200 && data) {
+        setResults(data.profiles ?? []);
+        setEmptyMessage(
+          data.emptyStateMessage ||
+            "No public profile on " +
+              PRODUCT +
+              " matches “" +
+              q +
+              "”. Check the spelling, or search part of a name.",
+        );
+        setSearchState("ready");
+      } else {
+        setSearchState("error");
+      }
+    } catch {
+      setSearchState("error");
+    }
   };
 
   const clearSearch = () => {
     setQuery("");
     setSubmitted(null);
     setSearchState("idle");
+    setResults([]);
+    setEmptyMessage("");
     setFieldError("");
   };
 
@@ -169,14 +170,20 @@ export default function Screen() {
   };
 
   const items = results.map((p) => ({
-    id: p.id,
-    title: p.name,
-    subtitle: "@" + p.username,
-    meta: p.followers.toLocaleString("en-GB") + " followers",
-    badge: p.photos + " photos",
+    id: p.username,
+    title: "@" + p.username,
+    subtitle: p.bio || "No bio yet.",
+    meta: p.followerCount.toLocaleString("en-GB") + " followers",
   }));
 
-  const listState = searchState === "loading" ? "loading" : items.length ? "ready" : "empty";
+  const listState =
+    searchState === "loading"
+      ? "loading"
+      : searchState === "error"
+        ? "error"
+        : items.length
+          ? "ready"
+          : "empty";
 
   return (
     <div className="w-full" style={{ backgroundColor: bg, color: fg, fontFamily: brand.fontBody }}>
@@ -332,22 +339,18 @@ export default function Screen() {
                 <p className="mb-[8px]" style={{ fontSize: "12px", color: muted }}>
                   {searchState === "loading"
                     ? "Searching profiles for “" + submitted + "”"
-                    : items.length +
-                      (items.length === 1 ? " profile matches “" : " profiles match “") +
-                      submitted +
-                      "”"}
+                    : searchState === "error"
+                      ? "We could not search right now."
+                      : items.length +
+                        (items.length === 1 ? " profile matches “" : " profiles match “") +
+                        submitted +
+                        "”"}
                 </p>
                 <DataList
                   items={items}
                   layout="rows"
                   state={listState}
-                  emptyText={
-                    "No public profile on " +
-                    PRODUCT +
-                    " matches “" +
-                    submitted +
-                    "”. Check the spelling, or search part of a name such as Kovač."
-                  }
+                  emptyText={emptyMessage}
                   onItemClick={() => navigate("profile")}
                 />
               </div>

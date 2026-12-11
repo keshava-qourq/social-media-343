@@ -204,6 +204,72 @@
         }
       }
     },
+    "/feed": {
+      "get": {
+        "tags": [
+          "Feed"
+        ],
+        "summary": "Get Feed",
+        "operationId": "get_feed_feed_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/{username}/follow": {
       "post": {
         "tags": [
@@ -392,6 +458,108 @@
         }
       }
     },
+    "/photos": {
+      "post": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Upload Photo",
+        "operationId": "upload_photo_photos_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_photo_photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Caption must be 2200 characters or fewer."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/photos/{id}": {
+      "delete": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Delete Photo",
+        "operationId": "delete_photo_photos__id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletePhotoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "403": {
+            "description": "You can only delete your own photos."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/profile": {
       "patch": {
         "tags": [
@@ -497,6 +665,57 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/admin/users/{user_id}/ban": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Ban User",
+        "description": "Bans the user `user_id` names and revokes every still-active session of theirs,\nso that account's prior sessions can no longer reach a protected endpoint (AC-013).",
+        "operationId": "ban_user_admin_users__user_id__ban_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BanUserResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/auth/signup": {
@@ -654,6 +873,50 @@
         }
       }
     },
+    "/search/users": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Search Users",
+        "description": "Search public profiles by username or name (AC-040). A term matching no public\nprofile returns an empty list, the empty-state of AC-041, not an error.",
+        "operationId": "search_users_search_users_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchUsersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -691,6 +954,30 @@
         "title": "AvatarUploadResponse",
         "description": "What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018)."
       },
+      "BanUserResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "banned": {
+            "type": "boolean",
+            "title": "Banned",
+            "default": true
+          },
+          "sessionsRevoked": {
+            "type": "boolean",
+            "title": "Sessionsrevoked",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "BanUserResponse",
+        "description": "What POST /admin/users/{id}/ban returns once the account is banned and every\nstill-active session of theirs is revoked (AC-013)."
+      },
       "Body_update_avatar_me_avatar_put": {
         "properties": {
           "avatar": {
@@ -704,6 +991,25 @@
           "avatar"
         ],
         "title": "Body_update_avatar_me_avatar_put"
+      },
+      "Body_upload_photo_photos_post": {
+        "properties": {
+          "photo": {
+            "type": "string",
+            "format": "binary",
+            "title": "Photo"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photo",
+          "caption"
+        ],
+        "title": "Body_upload_photo_photos_post"
       },
       "CurrentUser": {
         "properties": {
@@ -761,6 +1067,115 @@
         "type": "object",
         "title": "DeleteAccountResponse",
         "description": "What DELETE /me returns once the account, profile, photos and personal data are\nremoved or anonymised and the caller's sessions are revoked (AC-014)."
+      },
+      "DeletePhotoResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DeletePhotoResponse",
+        "description": "What DELETE /photos/{id} returns once the photo and its stored versions are\nremoved (AC-025)."
+      },
+      "FeedPhoto": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "authorUsername": {
+            "type": "string",
+            "title": "Authorusername"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnailurl"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "commentCount": {
+            "type": "integer",
+            "title": "Commentcount"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authorUsername",
+          "caption",
+          "likeCount",
+          "commentCount",
+          "createdAt"
+        ],
+        "title": "FeedPhoto",
+        "description": "One photo in the caller's home feed (AC-030): a followed user's ready photo with\nthe caption, like count and comment count shown alongside it."
+      },
+      "FeedResponse": {
+        "properties": {
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/FeedPhoto"
+            },
+            "type": "array",
+            "title": "Photos"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "emptyStateMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emptystatemessage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "title": "FeedResponse",
+        "description": "What GET /feed returns: the caller's followed users' ready photos, newest first\n(AC-030), cursor paginated for infinite scroll. When there is nothing to show -\nfollowing no one, or no followed user has posted - `photos` is empty and\n`empty_state_message` carries the prompt to find and follow users (AC-031)."
       },
       "FollowResponse": {
         "properties": {
@@ -921,6 +1336,25 @@
         "title": "PhotoThumbnail",
         "description": "One tile of a user's photo grid (AC-016)."
       },
+      "PhotoUploadResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "processing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PhotoUploadResponse",
+        "description": "What POST /photos returns once a valid JPG/PNG upload within the size and caption\nlimits is accepted (AC-020): the new photo's id, queued for the resize job that makes\nit \"ready\"."
+      },
       "PublicProfileResponse": {
         "properties": {
           "username": {
@@ -1021,6 +1455,34 @@
         "type": "object",
         "title": "ResetPasswordResponse",
         "description": "What POST /auth/password/reset returns once the password hash is updated and the\naccount's prior sessions are revoked (AC-010, AC-009)."
+      },
+      "SearchUsersResponse": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProfileResponse"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "emptyStateMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emptystatemessage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profiles"
+        ],
+        "title": "SearchUsersResponse",
+        "description": "What GET /search/users returns: public profiles whose username or name matches\nthe search term (AC-040). An empty list is the no-results empty-state of AC-041,\nnot an error."
       },
       "SignupRequest": {
         "properties": {

@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.errors import USER_NOT_FOUND
-from app.schemas import PhotoGridResponse, PhotoThumbnail, PublicProfileResponse
+from app.schemas import (
+    PhotoGridResponse,
+    PhotoThumbnail,
+    PublicProfileResponse,
+    SearchUsersResponse,
+)
 from app.services import (
     DEFAULT_PHOTO_PAGE_SIZE,
     follower_count,
@@ -21,8 +26,12 @@ from app.services import (
     get_public_profile,
     get_user_photo_page,
 )
+from app.services import search_users as search_users_service
 
 router = APIRouter(prefix="/users", tags=["Profile"])
+
+# Unprefixed: the endpoint lives at /search/users, not under /users/{username}.
+search_router = APIRouter(tags=["Search"])
 
 
 @router.get(
@@ -62,4 +71,27 @@ def get_user_photos(
             for photo in photos
         ],
         next_cursor=next_cursor,
+    )
+
+
+@search_router.get("/search/users")
+def search_users(
+    session: Annotated[Session, Depends(get_db)],
+    q: Annotated[str, Query(min_length=1)],
+) -> SearchUsersResponse:
+    """Search public profiles by username or name (AC-040). A term matching no public
+    profile returns an empty list, the empty-state of AC-041, not an error."""
+    matches = search_users_service(session, q)
+    return SearchUsersResponse(
+        profiles=[
+            PublicProfileResponse(
+                username=user.username,
+                avatar_url=user.avatar_url,
+                bio=user.bio,
+                follower_count=follower_count(session, user.id),
+                following_count=following_count(session, user.id),
+            )
+            for user in matches
+        ],
+        empty_state_message=None if matches else "No users found.",
     )
