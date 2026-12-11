@@ -13,9 +13,10 @@ until that service exists.
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.auth import current_user
+from app.auth import current_user, find_active_session
 from app.database import get_db
 from app.errors import CAPTION_TOO_LONG, INVALID_PHOTO_FILE, PHOTO_NOT_FOUND, PHOTO_NOT_OWNED
 from app.models import User
@@ -34,6 +35,31 @@ from app.services import unlike_photo as unlike_photo_service
 from app.services import upload_photo as upload_photo_service
 
 router = APIRouter(tags=["Photos"])
+
+# GET /photos/{id} shows a photo's detail (including whether the caller has liked it)
+# to a signed-in viewer, but per AC-034's step 2 (TC-120) an unauthenticated caller can
+# still read the photo and its like count: they simply never show as having liked it.
+# A required `current_user` would 401 that read, so this route uses an optional bearer
+# check instead, built from the same session lookup `current_user` (app/auth.py) uses,
+# rather than duplicating its logic.
+_optional_bearer = HTTPBearer(auto_error=False)
+
+
+def optional_viewer(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_optional_bearer)],
+    session: Annotated[Session, Depends(get_db)],
+) -> User | None:
+    """The signed-in caller, or None for an unauthenticated or invalid request: unlike
+    `current_user`, never raises 401."""
+    if credentials is None:
+        return None
+    record = find_active_session(session, credentials.credentials)
+    if record is None:
+        return None
+    user = session.get(User, record.user_id)
+    if user is None or user.is_banned:
+        return None
+    return user
 
 
 @router.post(
@@ -75,7 +101,7 @@ async def upload_photo(
 )
 def get_photo(
     id: str,
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User | None, Depends(optional_viewer)],
     session: Annotated[Session, Depends(get_db)],
 ) -> PhotoDetailResponse:
     found = get_photo_service(session, id)
@@ -90,7 +116,11 @@ def get_photo(
         thumbnail_url=found.thumbnail_url,
         like_count=photo_like_count(session, found.id),
         comment_count=photo_comment_count(session, found.id),
-        viewer_has_liked=viewer_has_liked(session, photo_id=found.id, user_id=user.id),
+        viewer_has_liked=(
+            viewer_has_liked(session, photo_id=found.id, user_id=user.id)
+            if user is not None
+            else False
+        ),
         created_at=found.created_at,
     )
 
