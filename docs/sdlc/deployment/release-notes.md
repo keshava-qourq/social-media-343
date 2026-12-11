@@ -3,6 +3,16 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 7aa184be147b — 2026-12-11
+
+**Commit:** `7aa184b`
+
+**Delivered:**
+- US-019: Receive in-app notifications for follows, likes and comments
+- US-020: Report a photo or comment
+- US-021: Review the moderation queue and remove content
+- US-022: Ban a user
+
 ## 09199c621248 — 2026-12-11
 
 **Commit:** `09199c6`
