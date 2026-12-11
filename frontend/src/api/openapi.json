@@ -178,6 +178,96 @@
         }
       }
     },
+    "/auth/password/forgot": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Forgot Password",
+        "description": "Emails a single-use reset link when `body.email` has an account (AC-009); returns\nthe same generic response either way, so the response never reveals which emails are\nregistered.",
+        "operationId": "forgot_password_auth_password_forgot_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgotPasswordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/password/reset": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Reset Password",
+        "description": "Sets a new password hash from a valid, unused, unexpired reset token and revokes\nthe account's existing sessions (AC-010, AC-009, AC-011).",
+        "operationId": "reset_password_auth_password_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPasswordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "This reset link is invalid."
+          },
+          "410": {
+            "description": "This reset link is no longer valid. Request a new one."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/logout": {
       "post": {
         "tags": [
@@ -290,6 +380,31 @@
         ],
         "title": "CurrentUser"
       },
+      "ForgotPasswordRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "ForgotPasswordRequest"
+      },
+      "ForgotPasswordResponse": {
+        "properties": {
+          "resetEmailSent": {
+            "type": "boolean",
+            "title": "Resetemailsent",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ForgotPasswordResponse",
+        "description": "Always the same shape whether or not the email has an account (AC-009), so the\nresponse never reveals which emails are registered."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -369,6 +484,37 @@
         },
         "type": "object",
         "title": "ResendVerificationResponse"
+      },
+      "ResetPasswordRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Newpassword"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "newPassword"
+        ],
+        "title": "ResetPasswordRequest"
+      },
+      "ResetPasswordResponse": {
+        "properties": {
+          "passwordReset": {
+            "type": "boolean",
+            "title": "Passwordreset",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ResetPasswordResponse",
+        "description": "What POST /auth/password/reset returns once the password hash is updated and the\naccount's prior sessions are revoked (AC-010, AC-009)."
       },
       "SignupRequest": {
         "properties": {

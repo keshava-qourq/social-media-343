@@ -65,7 +65,19 @@ export default function Screen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  const [mode, setMode] = React.useState(verifyToken ? "checking" : "signin");
+  // The reset link lands here as /auth?reset_token=... (a separate query key from the
+  // verification link's `token`, so the two flows never collide on the same URL shape).
+  // There is no endpoint to check a reset token on its own - only POST /auth/password/reset,
+  // which also sets the password - so AC-011's "link no longer valid" message is shown
+  // once the user submits a new password against it, not before.
+  const resetToken = React.useMemo(
+    () => new URLSearchParams(location.search).get("reset_token"),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [mode, setMode] = React.useState(
+    verifyToken ? "checking" : resetToken ? "reset" : "signin",
+  );
   const [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState({});
   const [formError, setFormError] = React.useState("");
@@ -163,14 +175,6 @@ export default function Screen() {
     border: "none",
   };
 
-  const run = (after) => {
-    setBusy(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setBusy(false);
-      after();
-    }, 700);
-  };
   const go = (next) => {
     setErrors({});
     setFormError("");
@@ -272,17 +276,38 @@ export default function Screen() {
     }
   };
 
-  const submitForgot = (e) => {
+  // AC-009: the request is emailed to the address if it is registered, but the response
+  // never says whether it was - the same "if this address has an account" message is
+  // shown whether the call succeeds or the address is unknown to the API.
+  const submitForgot = async (e) => {
     e.preventDefault();
     if (!isEmail(forgotEmail)) {
       setErrors({ forgot: "Enter the email address on your account." });
       return;
     }
     setErrors({});
-    run(() => setMode("reset-sent"));
+    setFormError("");
+    setBusy(true);
+    try {
+      const { response } = await api.POST("/auth/password/forgot", {
+        body: { email: forgotEmail.trim() },
+      });
+      if (response.status === 200) {
+        setMode("reset-sent");
+      } else {
+        setFormError("Something went wrong sending the reset link. Try again.");
+      }
+    } catch {
+      setFormError("Something went wrong sending the reset link. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const submitReset = (e) => {
+  // AC-010 / AC-011: a valid, unused, unexpired token updates the stored password hash
+  // (NFR-001) and revokes existing sessions; a token that has expired or was already
+  // used is reported as no longer valid, with a way to request a new one.
+  const submitReset = async (e) => {
     e.preventDefault();
     const errs = {};
     if (newPass.password.length < 8 || !/\d/.test(newPass.password))
@@ -290,11 +315,28 @@ export default function Screen() {
     if (newPass.confirm !== newPass.password) errs.nc = "The two passwords don't match yet.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    run(() => {
+
+    setBusy(true);
+    try {
+      const { response } = await api.POST("/auth/password/reset", {
+        body: { token: resetToken || "", new_password: newPass.password },
+      });
       setNewPass({ password: "", confirm: "" });
-      setNotice({ kind: "reset-done" });
-      setMode("signin");
-    });
+      if (response.status === 200) {
+        setNotice({ kind: "reset-done" });
+        setMode("signin");
+      } else if (response.status === 410) {
+        setNotice({ kind: "reset-link-expired" });
+        setMode("signin");
+      } else {
+        setNotice({ kind: "reset-link-invalid" });
+        setMode("signin");
+      }
+    } catch {
+      setFormError("Something went wrong saving your password. Try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const resend = () => {
@@ -387,6 +429,24 @@ export default function Screen() {
       Icon: OkIcon,
       word: "Password updated",
       text: "Your password is saved and your other sessions were signed out. Sign in to continue.",
+    },
+    "reset-link-expired": {
+      Icon: AlertIcon,
+      word: "Link expired",
+      text: "That reset link has expired or was already used. Reset links are good for 60 minutes.",
+      action: {
+        label: "Send a new link",
+        on: () => go("forgot"),
+      },
+    },
+    "reset-link-invalid": {
+      Icon: AlertIcon,
+      word: "Link not valid",
+      text: "That reset link isn't valid. Request a new one below.",
+      action: {
+        label: "Send a new link",
+        on: () => go("forgot"),
+      },
     },
   };
   const active = notice ? noticeCopy[notice.kind] : null;
@@ -933,14 +993,6 @@ export default function Screen() {
                       If <strong>{forgotEmail.trim()}</strong> has a Grainline account, a reset link
                       is on the way. It works once and expires after 60 minutes.
                     </p>
-                    <Btn
-                      type="button"
-                      onClick={() => go("reset")}
-                      className="gl-primary gl-focus"
-                      style={primaryStyle}
-                    >
-                      I have the link open
-                    </Btn>
                     <div className="flex flex-wrap items-center gap-[10px]">
                       <button
                         type="button"

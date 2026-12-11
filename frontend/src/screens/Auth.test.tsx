@@ -284,3 +284,160 @@ describe("Auth - email verification link", () => {
     });
   });
 });
+
+describe("Auth - forgot password", () => {
+  it("[AC-009] emails a reset link and shows the same message whether or not the address has an account", async () => {
+    postMock
+      .mockReset()
+      .mockResolvedValue({ response: jsonResponse(200, { reset_email_sent: true }) });
+
+    renderSignin();
+    fireEvent.click(screen.getByRole("button", { name: "Forgot your password?" }));
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "lena.koch@fastmail.de" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          (_content, element) =>
+            element?.tagName.toLowerCase() === "p" &&
+            element.textContent ===
+              "If lena.koch@fastmail.de has a Grainline account, a reset link is on the way. It works once and expires after 60 minutes.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith("/auth/password/forgot", {
+      body: { email: "lena.koch@fastmail.de" },
+    });
+  });
+
+  it("[AC-009] reports a problem and stays on the form when the request fails", async () => {
+    postMock.mockReset().mockResolvedValue({ response: { status: 500 } });
+
+    renderSignin();
+    fireEvent.click(screen.getByRole("button", { name: "Forgot your password?" }));
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "lena.koch@fastmail.de" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Something went wrong sending the reset link. Try again."),
+      ).toBeInTheDocument();
+    });
+  });
+});
+
+describe("Auth - reset password link", () => {
+  it("[AC-010] opens the new-password form straight from a reset link and updates the password", async () => {
+    postMock
+      .mockReset()
+      .mockResolvedValue({ response: jsonResponse(200, { password_reset: true }) });
+    const password = testPassword();
+
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=still-valid-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("Choose a new password")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText("New password again"), {
+      target: { value: password },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Password updated")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        "Your password is saved and your other sessions were signed out. Sign in to continue.",
+      ),
+    ).toBeInTheDocument();
+    expect(postMock).toHaveBeenCalledWith("/auth/password/reset", {
+      body: { token: "still-valid-reset-token", new_password: password },
+    });
+    expect(screen.getByText("Sign in to Grainline")).toBeInTheDocument();
+  });
+
+  it("[AC-011] tells the user an expired or already-used reset link is no longer valid, and offers a new one", async () => {
+    postMock.mockReset().mockResolvedValue({ response: { status: 410 } });
+    const password = testPassword();
+
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=expired-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText("New password again"), {
+      target: { value: password },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "That reset link has expired or was already used. Reset links are good for 60 minutes.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Send a new link" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send a new link" }));
+    expect(screen.getByText("Reset your password")).toBeInTheDocument();
+  });
+
+  it("[AC-011] tells the user an unrecognised reset link isn't valid, and offers a new one", async () => {
+    postMock.mockReset().mockResolvedValue({ response: { status: 400 } });
+    const password = testPassword();
+
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=unknown-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText("New password again"), {
+      target: { value: password },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("That reset link isn't valid. Request a new one below."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Send a new link" })).toBeInTheDocument();
+  });
+
+  it("[AC-010] rejects a new password that doesn't meet the strength rule before calling the API", async () => {
+    postMock.mockReset();
+
+    render(
+      <MemoryRouter initialEntries={["/auth?reset_token=still-valid-reset-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "short" } });
+    fireEvent.change(screen.getByLabelText("New password again"), {
+      target: { value: "short" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Use at least 8 characters, including one number."),
+      ).toBeInTheDocument();
+    });
+    expect(postMock).not.toHaveBeenCalled();
+  });
+});

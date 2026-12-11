@@ -19,7 +19,7 @@ from uuid import uuid4
 import bcrypt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api_model import ApiModel
@@ -177,6 +177,18 @@ def revoke_session(session: Session, token: str | None) -> None:
     if record is None:
         raise HTTPException(*NO_ACTIVE_SESSION)
     record.revoked_at = datetime.now(UTC)
+    session.flush()
+
+
+def revoke_all_sessions(session: Session, user_id: str) -> None:
+    """Ends every still-active session of the user `user_id` names (AC-009): used once a
+    password reset completes, so sessions issued before it stop working at once."""
+    now = datetime.now(UTC)
+    session.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
     session.flush()
 
 

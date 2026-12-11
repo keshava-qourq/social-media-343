@@ -36,3 +36,11 @@ NO_ACTIVE_SESSION = (
     status.HTTP_401_UNAUTHORIZED,
     "There is no active session to log out.",
 )
+INVALID_RESET_TOKEN = (
+    status.HTTP_400_BAD_REQUEST,
+    "This reset link is invalid.",
+)
+RESET_LINK_EXPIRED = (
+    status.HTTP_410_GONE,
+    "This reset link is no longer valid. Request a new one.",
+)
