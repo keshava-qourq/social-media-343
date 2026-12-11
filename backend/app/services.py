@@ -770,6 +770,69 @@ def get_photo(session: Session, photo_id: str) -> Photo:
     return photo
 
 
+def photo_like_count(session: Session, photo_id: str) -> int:
+    """How many users currently like `photo_id` (AC-034, AC-036): the number of rows in
+    `likes` for it, which only ever holds one row per (user, photo) pair."""
+    return (
+        session.scalar(select(func.count()).select_from(Like).where(Like.photo_id == photo_id)) or 0
+    )
+
+
+def photo_comment_count(session: Session, photo_id: str) -> int:
+    """How many comments `photo_id` currently has, for the photo detail view."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(Comment).where(Comment.photo_id == photo_id)
+        )
+        or 0
+    )
+
+
+def _find_like(session: Session, *, photo_id: str, user_id: str) -> Like | None:
+    return session.scalars(
+        select(Like).where(Like.photo_id == photo_id, Like.user_id == user_id)
+    ).first()
+
+
+def viewer_has_liked(session: Session, *, photo_id: str, user_id: str) -> bool:
+    """Whether `user_id` currently has a like recorded on `photo_id` (AC-034, AC-036)."""
+    return _find_like(session, photo_id=photo_id, user_id=user_id) is not None
+
+
+def like_photo(session: Session, user: User, photo_id: str) -> Photo:
+    """Record `user`'s like on `photo_id`, behind POST /photos/{id}/likes (AC-034).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
+    Liking an already-liked photo is a no-op (AC-035): no second row is ever created, so
+    the like still counts only once.
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    if _find_like(session, photo_id=photo_id, user_id=user.id) is None:
+        session.add(Like(id=str(uuid4()), photo_id=photo_id, user_id=user.id))
+        session.flush()
+    return photo
+
+
+def unlike_photo(session: Session, user: User, photo_id: str) -> Photo:
+    """Remove `user`'s like (if any) on `photo_id`, behind DELETE /photos/{id}/likes
+    (AC-036).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
+    Removing a like that was never given is a no-op: no error, no change in count
+    (AC-036's "no-op" case).
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    existing = _find_like(session, photo_id=photo_id, user_id=user.id)
+    if existing is not None:
+        session.delete(existing)
+        session.flush()
+    return photo
+
+
 def delete_photo(session: Session, user: User, photo_id: str) -> None:
     """Delete `photo_id` and its stored versions, behind DELETE /photos/{id} (AC-025).
 

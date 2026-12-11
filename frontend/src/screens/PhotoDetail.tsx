@@ -198,6 +198,11 @@ export default function Screen() {
   const photo = photos.find((p) => p.id === activeId);
   const state = loadState[activeId];
   const comments = commentMap[activeId] || [];
+  // AC-034/AC-035/AC-036: whether the viewer has liked this photo, and its like count,
+  // come from the server (POST/DELETE /photos/{id}/likes) and never from a local toggle
+  // alone; `likeState` starts from the mock baseline until the viewer acts on a photo.
+  const [likeState, setLikeState] = React.useState({});
+  const likeInfo = likeState[activeId] ?? { count: photo.likes, liked: photo.liked };
   // AC-024: the detail view shows the server-generated display-sized version, never
   // the thumbnail or the raw upload. Fetched per photo through the generated client;
   // while it is unavailable (still processing, or the call failed) the placeholder
@@ -213,6 +218,13 @@ export default function Screen() {
         });
         if (!cancelled && response.status === 200 && data) {
           setDetailByIdState((m) => ({ ...m, [activeId]: data }));
+          if (typeof data.likeCount === "number") {
+            setLikeState((m) =>
+              m[activeId] !== undefined
+                ? m
+                : { ...m, [activeId]: { count: data.likeCount, liked: data.viewerHasLiked } },
+            );
+          }
         }
       } catch {
         // Keep the placeholder; the detail fetch failing should not break the page.
@@ -256,12 +268,33 @@ export default function Screen() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const toggleLike = () => {
-    setPhotos((list) =>
-      list.map((p) =>
-        p.id === activeId ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p,
-      ),
-    );
+  // AC-034: liking an unliked photo calls POST /photos/{id}/likes, which increases the
+  // count and marks it liked by the viewer. AC-035: liking it again is a no-op, counted
+  // only once. AC-036: removing a like calls DELETE /photos/{id}/likes, which decreases
+  // the count and clears the liked-by-viewer state. The server's response is the source
+  // of truth; a failed call restores what was shown before the click.
+  const toggleLike = async () => {
+    const id = activeId;
+    const before = likeState[id] ?? { count: photo.likes, liked: photo.liked };
+    setLikeState((m) => ({
+      ...m,
+      [id]: { count: before.liked ? before.count - 1 : before.count + 1, liked: !before.liked },
+    }));
+    try {
+      const { data, response } = before.liked
+        ? await api.DELETE("/photos/{id}/likes", { params: { path: { id } } })
+        : await api.POST("/photos/{id}/likes", { params: { path: { id } } });
+      if (response.status === 200 && data) {
+        setLikeState((m) => ({
+          ...m,
+          [id]: { count: data.likeCount, liked: data.viewerHasLiked },
+        }));
+      } else {
+        setLikeState((m) => ({ ...m, [id]: before }));
+      }
+    } catch {
+      setLikeState((m) => ({ ...m, [id]: before }));
+    }
   };
 
   const postComment = (e) => {
@@ -639,10 +672,10 @@ export default function Screen() {
 
                 <div className="mt-[14px] flex flex-wrap items-center gap-[12px]">
                   <Button
-                    aria-pressed={photo.liked}
+                    aria-pressed={likeInfo.liked}
                     className="sm343-focus sm343-tap"
                     style={
-                      photo.liked
+                      likeInfo.liked
                         ? {
                             backgroundColor: brand.accentColor,
                             color: brand.backgroundColor,
@@ -657,15 +690,15 @@ export default function Screen() {
                     }
                     onClick={toggleLike}
                   >
-                    {photo.liked ? (
+                    {likeInfo.liked ? (
                       <CheckCircle size={14} aria-hidden="true" />
                     ) : (
                       <Plus size={14} aria-hidden="true" />
                     )}
-                    {photo.liked ? "Liked" : "Like"}
+                    {likeInfo.liked ? "Liked" : "Like"}
                   </Button>
                   <span style={{ fontSize: "13px", fontVariantNumeric: "tabular-nums" }}>
-                    <strong>{photo.likes}</strong> likes
+                    <strong>{likeInfo.count}</strong> likes
                   </span>
                   <span
                     style={{

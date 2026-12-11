@@ -12,12 +12,13 @@ from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from PIL import Image
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.database import Base
-from app.models import Photo, User
+from app.models import Like, Photo, User
 from app.services import (
     DISPLAY_MAX_DIMENSION,
     FAILED_PHOTO_STATUS,
@@ -25,7 +26,11 @@ from app.services import (
     READY_PHOTO_STATUS,
     THUMBNAIL_MAX_DIMENSION,
     _resize_image,
+    like_photo,
+    photo_like_count,
     process_photo_image,
+    unlike_photo,
+    viewer_has_liked,
 )
 
 
@@ -181,3 +186,70 @@ def test_ac024_corrupted_file_never_gets_a_display_or_thumbnail_version(
     assert photo.status == FAILED_PHOTO_STATUS
     assert photo.display_url is None
     assert photo.thumbnail_url is None
+
+
+def test_ac034_liking_a_photo_increases_the_count_and_marks_it_liked(session: Session) -> None:
+    owner = _make_user(session)
+    liker = _make_user(session)
+    photo = _make_photo(session, owner)
+
+    like_photo(session, liker, photo.id)
+
+    assert photo_like_count(session, photo.id) == 1
+    assert viewer_has_liked(session, photo_id=photo.id, user_id=liker.id) is True
+
+
+def test_ac034_liking_a_nonexistent_photo_is_rejected(session: Session) -> None:
+    liker = _make_user(session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        like_photo(session, liker, str(uuid4()))
+
+    assert excinfo.value.status_code == 404
+
+
+def test_ac035_liking_an_already_liked_photo_records_no_second_like(session: Session) -> None:
+    owner = _make_user(session)
+    liker = _make_user(session)
+    photo = _make_photo(session, owner)
+
+    like_photo(session, liker, photo.id)
+    like_photo(session, liker, photo.id)
+
+    assert photo_like_count(session, photo.id) == 1
+    rows = session.query(Like).filter(Like.photo_id == photo.id, Like.user_id == liker.id).all()
+    assert len(rows) == 1
+
+
+def test_ac036_removing_a_like_decreases_the_count_and_clears_liked_state(
+    session: Session,
+) -> None:
+    owner = _make_user(session)
+    liker = _make_user(session)
+    photo = _make_photo(session, owner)
+    like_photo(session, liker, photo.id)
+
+    unlike_photo(session, liker, photo.id)
+
+    assert photo_like_count(session, photo.id) == 0
+    assert viewer_has_liked(session, photo_id=photo.id, user_id=liker.id) is False
+
+
+def test_ac036_removing_a_like_never_given_is_a_no_op(session: Session) -> None:
+    owner = _make_user(session)
+    liker = _make_user(session)
+    photo = _make_photo(session, owner)
+
+    unlike_photo(session, liker, photo.id)
+
+    assert photo_like_count(session, photo.id) == 0
+    assert viewer_has_liked(session, photo_id=photo.id, user_id=liker.id) is False
+
+
+def test_ac036_unliking_a_nonexistent_photo_is_rejected(session: Session) -> None:
+    liker = _make_user(session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        unlike_photo(session, liker, str(uuid4()))
+
+    assert excinfo.value.status_code == 404

@@ -7,10 +7,12 @@ import Feed from "./Feed";
 
 // The screen calls the API only through the generated client (src/api/client.ts).
 vi.mock("@/api/client", () => ({
-  api: { GET: vi.fn() },
+  api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() },
 }));
 
 const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
+const postMock = api.POST as unknown as ReturnType<typeof vi.fn>;
+const deleteMock = api.DELETE as unknown as ReturnType<typeof vi.fn>;
 
 function renderFeed() {
   render(
@@ -42,6 +44,8 @@ const PHOTO_2 = {
 
 beforeEach(() => {
   getMock.mockReset();
+  postMock.mockReset();
+  deleteMock.mockReset();
 });
 
 afterEach(() => {
@@ -146,5 +150,107 @@ describe("Feed - empty state (AC-031)", () => {
     await waitFor(() => {
       expect(screen.getByText("The people you follow have not posted yet.")).toBeInTheDocument();
     });
+  });
+});
+
+describe("Feed - like a photo card (AC-034, AC-035, AC-036)", () => {
+  beforeEach(() => {
+    getMock.mockResolvedValue({
+      data: { photos: [PHOTO_1, PHOTO_2], nextCursor: null, emptyStateMessage: null },
+      response: { status: 200 },
+    });
+  });
+
+  it("[AC-034] liking an unliked photo calls POST /photos/{id}/likes and shows the increased count and liked state", async () => {
+    postMock.mockResolvedValue({
+      data: { id: "p-1", likeCount: 149, viewerHasLiked: true },
+      response: { status: 200 },
+    });
+
+    renderFeed();
+
+    await waitFor(() => {
+      expect(screen.getByText("148 likes")).toBeInTheDocument();
+    });
+
+    const likeButtons = screen.getAllByRole("button", { name: /^Like$/ });
+    fireEvent.click(likeButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText("149 likes")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Liked" })).toBeInTheDocument();
+    expect(postMock).toHaveBeenCalledWith(
+      "/photos/{id}/likes",
+      expect.objectContaining({ params: { path: { id: "p-1" } } }),
+    );
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-035] liking an already-liked photo again sends no additional like, keeping the count as the server reports it", async () => {
+    postMock.mockResolvedValue({
+      data: { id: "p-1", likeCount: 149, viewerHasLiked: true },
+      response: { status: 200 },
+    });
+
+    renderFeed();
+
+    await waitFor(() => {
+      expect(screen.getByText("148 likes")).toBeInTheDocument();
+    });
+
+    const likeButton = screen.getAllByRole("button", { name: /^Like$/ })[0];
+    fireEvent.click(likeButton);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Liked" })).toBeInTheDocument();
+    });
+
+    // Clicking again while already liked removes the like (toggle), it does not call
+    // POST a second time: only once is recorded per user.
+    deleteMock.mockResolvedValue({
+      data: { id: "p-1", likeCount: 148, viewerHasLiked: false },
+      response: { status: 200 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Liked" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("148 likes")).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-036] removing a like calls DELETE /photos/{id}/likes and shows the decreased count and unliked state", async () => {
+    postMock.mockResolvedValue({
+      data: { id: "p-1", likeCount: 149, viewerHasLiked: true },
+      response: { status: 200 },
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "p-1", likeCount: 148, viewerHasLiked: false },
+      response: { status: 200 },
+    });
+
+    renderFeed();
+
+    await waitFor(() => {
+      expect(screen.getByText("148 likes")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^Like$/ })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Liked" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Liked" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("148 likes")).toBeInTheDocument();
+    });
+    expect(screen.getAllByRole("button", { name: /^Like$/ }).length).toBeGreaterThan(0);
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/photos/{id}/likes",
+      expect.objectContaining({ params: { path: { id: "p-1" } } }),
+    );
   });
 });

@@ -202,6 +202,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/photos/{id}/likes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Like Photo */
+        post: operations["like_photo_photos__id__likes_post"];
+        /** Unlike Photo */
+        delete: operations["unlike_photo_photos__id__likes_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/profile": {
         parameters: {
             query?: never;
@@ -529,6 +547,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * LikeResponse
+         * @description What POST /photos/{id}/likes returns once the caller's like is recorded (AC-034).
+         *     Liking an already-liked photo is a no-op (AC-035): the response still reflects the
+         *     current, unchanged like count and `viewer_has_liked` true.
+         */
+        LikeResponse: {
+            /** Id */
+            id: string;
+            /** Likecount */
+            likeCount: number;
+            /**
+             * Viewerhasliked
+             * @default true
+             */
+            viewerHasLiked: boolean;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -723,6 +758,23 @@ export interface components {
              * @default false
              */
             following: boolean;
+        };
+        /**
+         * UnlikeResponse
+         * @description What DELETE /photos/{id}/likes returns once the caller's like (if any) is removed
+         *     (AC-036). Removing a like that was never given is a no-op: the response still
+         *     reflects the current, unchanged like count and `viewer_has_liked` false.
+         */
+        UnlikeResponse: {
+            /** Id */
+            id: string;
+            /** Likecount */
+            likeCount: number;
+            /**
+             * Viewerhasliked
+             * @default false
+             */
+            viewerHasLiked: boolean;
         };
         /**
          * UpdateProfileRequest
@@ -1234,6 +1286,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    like_photo_photos__id__likes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeResponse"];
+                };
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlike_photo_photos__id__likes_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlikeResponse"];
+                };
             };
             /** @description No such photo. */
             404: {

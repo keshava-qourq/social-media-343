@@ -181,6 +181,26 @@ class PhotoDetailResponse(ApiModel):
     created_at: datetime
 
 
+class LikeResponse(ApiModel):
+    """What POST /photos/{id}/likes returns once the caller's like is recorded (AC-034).
+    Liking an already-liked photo is a no-op (AC-035): the response still reflects the
+    current, unchanged like count and `viewer_has_liked` true."""
+
+    id: str
+    like_count: int
+    viewer_has_liked: bool = True
+
+
+class UnlikeResponse(ApiModel):
+    """What DELETE /photos/{id}/likes returns once the caller's like (if any) is removed
+    (AC-036). Removing a like that was never given is a no-op: the response still
+    reflects the current, unchanged like count and `viewer_has_liked` false."""
+
+    id: str
+    like_count: int
+    viewer_has_liked: bool = False
+
+
 class FeedPhoto(ApiModel):
     """One photo in the caller's home feed (AC-030): a followed user's ready photo with
     the caption, like count and comment count shown alongside it."""

@@ -19,10 +19,19 @@ from app.auth import current_user
 from app.database import get_db
 from app.errors import CAPTION_TOO_LONG, INVALID_PHOTO_FILE, PHOTO_NOT_FOUND, PHOTO_NOT_OWNED
 from app.models import User
-from app.schemas import DeletePhotoResponse, PhotoDetailResponse, PhotoUploadResponse
+from app.schemas import (
+    DeletePhotoResponse,
+    LikeResponse,
+    PhotoDetailResponse,
+    PhotoUploadResponse,
+    UnlikeResponse,
+)
 from app.services import delete_photo as delete_photo_service
 from app.services import get_photo as get_photo_service
+from app.services import like_photo as like_photo_service
+from app.services import photo_comment_count, photo_like_count, viewer_has_liked
 from app.services import process_photo_image as process_photo_image_service
+from app.services import unlike_photo as unlike_photo_service
 from app.services import upload_photo as upload_photo_service
 
 router = APIRouter(tags=["Photos"])
@@ -72,19 +81,18 @@ def get_photo(
     session: Annotated[Session, Depends(get_db)],
 ) -> PhotoDetailResponse:
     found = get_photo_service(session, id)
-    # like_count, comment_count and viewer_has_liked are placeholders until the
-    # engagement logic populates them; display_url and thumbnail_url come straight
-    # from the resize job (US-010, app/services.py process_photo_image), null until
-    # processing finishes or if it failed (AC-024).
+    # display_url and thumbnail_url come straight from the resize job (US-010,
+    # app/services.py process_photo_image), null until processing finishes or if it
+    # failed (AC-024).
     return PhotoDetailResponse(
         id=found.id,
         caption=found.caption,
         status=found.status,
         display_url=found.display_url,
         thumbnail_url=found.thumbnail_url,
-        like_count=0,
-        comment_count=0,
-        viewer_has_liked=False,
+        like_count=photo_like_count(session, found.id),
+        comment_count=photo_comment_count(session, found.id),
+        viewer_has_liked=viewer_has_liked(session, photo_id=found.id, user_id=user.id),
         created_at=found.created_at,
     )
 
@@ -104,3 +112,39 @@ def delete_photo(
     delete_photo_service(session, user, id)
     session.commit()
     return DeletePhotoResponse(id=id, deleted=True)
+
+
+@router.post(
+    "/photos/{id}/likes",
+    responses={PHOTO_NOT_FOUND[0]: {"description": PHOTO_NOT_FOUND[1]}},
+)
+def like_photo(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> LikeResponse:
+    photo = like_photo_service(session, user, id)
+    session.commit()
+    return LikeResponse(
+        id=photo.id,
+        like_count=photo_like_count(session, photo.id),
+        viewer_has_liked=True,
+    )
+
+
+@router.delete(
+    "/photos/{id}/likes",
+    responses={PHOTO_NOT_FOUND[0]: {"description": PHOTO_NOT_FOUND[1]}},
+)
+def unlike_photo(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> UnlikeResponse:
+    photo = unlike_photo_service(session, user, id)
+    session.commit()
+    return UnlikeResponse(
+        id=photo.id,
+        like_count=photo_like_count(session, photo.id),
+        viewer_has_liked=False,
+    )

@@ -7,11 +7,12 @@ import PhotoDetail from "./PhotoDetail";
 
 // The screen calls the API only through the generated client (src/api/client.ts).
 vi.mock("@/api/client", () => ({
-  api: { DELETE: vi.fn(), GET: vi.fn() },
+  api: { DELETE: vi.fn(), GET: vi.fn(), POST: vi.fn() },
 }));
 
 const deleteMock = api.DELETE as unknown as ReturnType<typeof vi.fn>;
 const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
+const postMock = api.POST as unknown as ReturnType<typeof vi.fn>;
 
 function renderPhotoDetail() {
   render(
@@ -34,6 +35,7 @@ function openOwnPhoto() {
 beforeEach(() => {
   deleteMock.mockReset();
   getMock.mockReset();
+  postMock.mockReset();
 });
 
 afterEach(() => {
@@ -147,5 +149,85 @@ describe("PhotoDetail - uses the display-sized version (AC-024)", () => {
     });
     expect(placeholder.tagName).not.toBe("IMG");
     expect(document.querySelector("img")).not.toBeInTheDocument();
+  });
+});
+
+describe("PhotoDetail - like a photo (AC-034, AC-035, AC-036)", () => {
+  it("[AC-034] liking an unliked photo calls POST /photos/{id}/likes and shows the increased count and liked state", async () => {
+    postMock.mockResolvedValue({
+      data: { id: "p-7742", likeCount: 129, viewerHasLiked: true },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+
+    expect(screen.getByRole("button", { name: "Like" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Like" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Liked" })).toBeInTheDocument();
+    });
+    expect(screen.getByText("129")).toBeInTheDocument();
+    expect(postMock).toHaveBeenCalledWith(
+      "/photos/{id}/likes",
+      expect.objectContaining({ params: { path: { id: "p-7742" } } }),
+    );
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-035] liking the photo again while it is already liked does not record a second like", async () => {
+    postMock.mockResolvedValue({
+      data: { id: "p-7742", likeCount: 129, viewerHasLiked: true },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Like" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Liked" })).toBeInTheDocument();
+    });
+
+    deleteMock.mockResolvedValue({
+      data: { id: "p-7742", likeCount: 128, viewerHasLiked: false },
+      response: { status: 200 },
+    });
+    // The only way to act on an already-liked photo from this control is to remove it:
+    // clicking it again toggles the like off rather than sending a second like.
+    fireEvent.click(screen.getByRole("button", { name: "Liked" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Like" })).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-036] removing a like calls DELETE /photos/{id}/likes and shows the decreased count and unliked state", async () => {
+    postMock.mockResolvedValue({
+      data: { id: "p-7742", likeCount: 129, viewerHasLiked: true },
+      response: { status: 200 },
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "p-7742", likeCount: 128, viewerHasLiked: false },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Like" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Liked" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Liked" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Like" })).toBeInTheDocument();
+    });
+    expect(screen.getByText("128")).toBeInTheDocument();
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/photos/{id}/likes",
+      expect.objectContaining({ params: { path: { id: "p-7742" } } }),
+    );
   });
 });

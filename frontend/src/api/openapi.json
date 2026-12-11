@@ -608,6 +608,104 @@
         }
       }
     },
+    "/photos/{id}/likes": {
+      "post": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Like Photo",
+        "operationId": "like_photo_photos__id__likes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Unlike Photo",
+        "operationId": "unlike_photo_photos__id__likes_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlikeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/profile": {
       "patch": {
         "tags": [
@@ -1282,6 +1380,30 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "LikeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "viewerHasLiked": {
+            "type": "boolean",
+            "title": "Viewerhasliked",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "likeCount"
+        ],
+        "title": "LikeResponse",
+        "description": "What POST /photos/{id}/likes returns once the caller's like is recorded (AC-034).\nLiking an already-liked photo is a no-op (AC-035): the response still reflects the\ncurrent, unchanged like count and `viewer_has_liked` true."
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -1673,6 +1795,30 @@
         ],
         "title": "UnfollowResponse",
         "description": "What DELETE /users/{username}/follow returns once the follow relationship (if\nany) is removed (AC-028)."
+      },
+      "UnlikeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "likeCount": {
+            "type": "integer",
+            "title": "Likecount"
+          },
+          "viewerHasLiked": {
+            "type": "boolean",
+            "title": "Viewerhasliked",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "likeCount"
+        ],
+        "title": "UnlikeResponse",
+        "description": "What DELETE /photos/{id}/likes returns once the caller's like (if any) is removed\n(AC-036). Removing a like that was never given is a no-op: the response still\nreflects the current, unchanged like count and `viewer_has_liked` false."
       },
       "UpdateProfileRequest": {
         "properties": {
