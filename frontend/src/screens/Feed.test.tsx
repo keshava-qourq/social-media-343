@@ -153,6 +153,136 @@ describe("Feed - empty state (AC-031)", () => {
   });
 });
 
+describe("Feed - notifications (AC-045)", () => {
+  beforeEach(() => {
+    getMock.mockImplementation((path) => {
+      if (path === "/feed") {
+        return Promise.resolve({
+          data: { photos: [], nextCursor: null, emptyStateMessage: "No photos yet." },
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 500 } });
+    });
+  });
+
+  it("[AC-045] opening notifications calls GET /notifications and shows them newest first", async () => {
+    getMock.mockImplementation((path) => {
+      if (path === "/feed") {
+        return Promise.resolve({
+          data: { photos: [], nextCursor: null, emptyStateMessage: "No photos yet." },
+          response: { status: 200 },
+        });
+      }
+      if (path === "/notifications") {
+        return Promise.resolve({
+          data: {
+            notifications: [
+              {
+                id: "n-2",
+                type: "like",
+                actorUsername: "deniz.aydin",
+                photoId: "p-1",
+                photoCaption: "x",
+                isRead: true,
+                createdAt: "2026-12-11T09:00:00Z",
+              },
+              {
+                id: "n-1",
+                type: "follow",
+                actorUsername: "hana_okamoto",
+                photoId: null,
+                photoCaption: null,
+                isRead: true,
+                createdAt: "2026-12-11T08:00:00Z",
+              },
+            ],
+          },
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 500 } });
+    });
+
+    const { container } = render(
+      <MemoryRouter>
+        <Feed />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No photos yet.")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("deniz.aydin liked your photo")).toBeInTheDocument();
+    });
+    expect(screen.getByText("hana_okamoto started following you")).toBeInTheDocument();
+
+    const html = container.innerHTML;
+    expect(html.indexOf("deniz.aydin liked your photo")).toBeLessThan(
+      html.indexOf("hana_okamoto started following you"),
+    );
+
+    expect(getMock).toHaveBeenCalledWith("/notifications", expect.anything());
+  });
+
+  it("[AC-045] shows no notifications when the list is empty", async () => {
+    getMock.mockImplementation((path) => {
+      if (path === "/feed") {
+        return Promise.resolve({
+          data: { photos: [], nextCursor: null, emptyStateMessage: "No photos yet." },
+          response: { status: 200 },
+        });
+      }
+      if (path === "/notifications") {
+        return Promise.resolve({ data: { notifications: [] }, response: { status: 200 } });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 500 } });
+    });
+
+    render(
+      <MemoryRouter>
+        <Feed />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No photos yet.")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("You have no notifications yet.")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-045] shows an error and lets the viewer retry when notifications fail to load", async () => {
+    render(
+      <MemoryRouter>
+        <Feed />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No photos yet.")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("We could not load your notifications. Please try again."),
+      ).toBeInTheDocument();
+    });
+
+    expect(getMock).toHaveBeenCalledWith("/notifications", expect.anything());
+  });
+});
+
 describe("Feed - like a photo card (AC-034, AC-035, AC-036)", () => {
   beforeEach(() => {
     getMock.mockResolvedValue({
@@ -252,5 +382,93 @@ describe("Feed - like a photo card (AC-034, AC-035, AC-036)", () => {
       "/photos/{id}/likes",
       expect.objectContaining({ params: { path: { id: "p-1" } } }),
     );
+  });
+});
+
+describe("Feed - report a photo (AC-047, AC-048)", () => {
+  beforeEach(() => {
+    getMock.mockResolvedValue({
+      data: { photos: [PHOTO_1], nextCursor: null, emptyStateMessage: null },
+      response: { status: 200 },
+    });
+  });
+
+  it("[AC-047] submitting a report, with an optional reason, calls POST /reports and shows a confirmation", async () => {
+    postMock.mockResolvedValue({
+      data: {
+        id: "r-1",
+        target_type: "photo",
+        target_id: "p-1",
+        reason: "Spam",
+        status: "open",
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 201 },
+    });
+
+    renderFeed();
+    await waitFor(() => {
+      expect(screen.getByText(/Six rolls back from the lab/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Report/ }));
+    fireEvent.change(
+      screen.getByPlaceholderText("Add a reason for the moderator, up to 300 characters"),
+      { target: { value: "Spam" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Report sent. It has been added to the moderation queue for a moderator to review.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/reports",
+      expect.objectContaining({
+        body: { target_type: "photo", target_id: "p-1", reason: "Spam" },
+      }),
+    );
+    expect(screen.getByText("Reported")).toBeInTheDocument();
+  });
+
+  it("[AC-048] the server rejecting a duplicate report (409) tells me it is already reported", async () => {
+    postMock.mockResolvedValue({ data: null, response: { status: 409 } });
+
+    renderFeed();
+    await waitFor(() => {
+      expect(screen.getByText(/Six rolls back from the lab/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Report/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "You already reported this. It's in the moderation queue, so there is nothing more to do.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText("Reported")).toBeInTheDocument();
+  });
+
+  it("[AC-047] shows an error and keeps the report action available when the call fails", async () => {
+    postMock.mockRejectedValue(new Error("network down"));
+
+    renderFeed();
+    await waitFor(() => {
+      expect(screen.getByText(/Six rolls back from the lab/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Report/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("That report could not be sent. Try again.")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Send report" })).toBeInTheDocument();
   });
 });

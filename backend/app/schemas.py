@@ -283,3 +283,84 @@ class DeleteCommentResponse(ApiModel):
 
     id: str
     deleted: bool = True
+
+
+class NotificationResponse(ApiModel):
+    """One in-app notification describing another user's action (AC-044): that they
+    followed the recipient, liked one of the recipient's photos, or commented on one.
+    `photo_id` and `photo_caption` are set for a like or comment notification and null
+    for a follow notification. Delivered in-app only (AC-046): there is no related
+    email to describe here."""
+
+    id: str
+    type: str
+    actor_username: str
+    photo_id: str | None = None
+    photo_caption: str | None = None
+    is_read: bool
+    created_at: datetime
+
+
+class ReportRequest(ApiModel):
+    """What POST /reports accepts: the kind and id of the photo or comment the caller
+    finds objectionable, with an optional reason (AC-047). `target_type` must be
+    `"photo"` or `"comment"`; anything else is rejected with
+    UNSUPPORTED_REPORT_TARGET_TYPE."""
+
+    target_type: str
+    target_id: str
+    reason: str | None = None
+
+
+class ReportResponse(ApiModel):
+    """What POST /reports returns once the report is recorded and added to the admin
+    moderation queue (AC-047). Reporting the same target a second time is rejected
+    with ALREADY_REPORTED instead of returning this (AC-048)."""
+
+    id: str
+    target_type: str
+    target_id: str
+    reason: str | None = None
+    status: str = "open"
+    created_at: datetime
+
+
+class ModerationReportItem(ApiModel):
+    """One open report in the admin moderation queue (AC-049): the reported photo or
+    comment it targets, who reported it and why. `target_type` is `"photo"` or
+    `"comment"`; `target_id` is what GET /photos/{id} or GET /photos/{id}/comments
+    opens to review the full item."""
+
+    report_id: str
+    target_type: str
+    target_id: str
+    reason: str | None = None
+    reporter_username: str
+    status: str
+    created_at: datetime
+
+
+class ModerationQueueResponse(ApiModel):
+    """What GET /admin/moderation/queue returns: every open report on a photo or
+    comment, admin only (AC-049, AC-051)."""
+
+    reports: list[ModerationReportItem]
+
+
+class ModerationRemoveResponse(ApiModel):
+    """What POST /admin/moderation/{target_type}/{target_id}/remove returns once the
+    photo or comment is removed from every public view and its open reports are
+    resolved (AC-050)."""
+
+    target_type: str
+    target_id: str
+    removed: bool = True
+    reports_resolved: int = 0
+
+
+class NotificationListResponse(ApiModel):
+    """What GET /notifications returns: the caller's notifications newest first
+    (AC-045). Fetching them marks every notification returned as read, so the
+    `is_read` each carries reflects the state right after this call, not before it."""
+
+    notifications: list[NotificationResponse]

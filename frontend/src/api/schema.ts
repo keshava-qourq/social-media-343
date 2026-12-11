@@ -159,6 +159,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/moderation/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Moderation Queue */
+        get: operations["list_moderation_queue_admin_moderation_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/moderation/{target_type}/{target_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Moderated Content */
+        post: operations["remove_moderated_content_admin_moderation__target_type___target_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Notifications */
+        get: operations["list_notifications_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -283,6 +334,23 @@ export interface paths {
         /** Update Avatar */
         put: operations["update_avatar_me_avatar_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Report Route */
+        post: operations["create_report_route_reports_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -677,6 +745,100 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * ModerationQueueResponse
+         * @description What GET /admin/moderation/queue returns: every open report on a photo or
+         *     comment, admin only (AC-049, AC-051).
+         */
+        ModerationQueueResponse: {
+            /** Reports */
+            reports: components["schemas"]["ModerationReportItem"][];
+        };
+        /**
+         * ModerationRemoveResponse
+         * @description What POST /admin/moderation/{target_type}/{target_id}/remove returns once the
+         *     photo or comment is removed from every public view and its open reports are
+         *     resolved (AC-050).
+         */
+        ModerationRemoveResponse: {
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /**
+             * Removed
+             * @default true
+             */
+            removed: boolean;
+            /**
+             * Reportsresolved
+             * @default 0
+             */
+            reportsResolved: number;
+        };
+        /**
+         * ModerationReportItem
+         * @description One open report in the admin moderation queue (AC-049): the reported photo or
+         *     comment it targets, who reported it and why. `target_type` is `"photo"` or
+         *     `"comment"`; `target_id` is what GET /photos/{id} or GET /photos/{id}/comments
+         *     opens to review the full item.
+         */
+        ModerationReportItem: {
+            /** Reportid */
+            reportId: string;
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /** Reason */
+            reason?: string | null;
+            /** Reporterusername */
+            reporterUsername: string;
+            /** Status */
+            status: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
+         * NotificationListResponse
+         * @description What GET /notifications returns: the caller's notifications newest first
+         *     (AC-045). Fetching them marks every notification returned as read, so the
+         *     `is_read` each carries reflects the state right after this call, not before it.
+         */
+        NotificationListResponse: {
+            /** Notifications */
+            notifications: components["schemas"]["NotificationResponse"][];
+        };
+        /**
+         * NotificationResponse
+         * @description One in-app notification describing another user's action (AC-044): that they
+         *     followed the recipient, liked one of the recipient's photos, or commented on one.
+         *     `photo_id` and `photo_caption` are set for a like or comment notification and null
+         *     for a follow notification. Delivered in-app only (AC-046): there is no related
+         *     email to describe here.
+         */
+        NotificationResponse: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Actorusername */
+            actorUsername: string;
+            /** Photoid */
+            photoId?: string | null;
+            /** Photocaption */
+            photoCaption?: string | null;
+            /** Isread */
+            isRead: boolean;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
          * PhotoDetailResponse
          * @description What GET /photos/{id} returns: the photo detail view (AC-024). Shows the
          *     display-sized version (not the thumbnail) once processing has produced one
@@ -764,6 +926,47 @@ export interface components {
             followerCount: number;
             /** Followingcount */
             followingCount: number;
+        };
+        /**
+         * ReportRequest
+         * @description What POST /reports accepts: the kind and id of the photo or comment the caller
+         *     finds objectionable, with an optional reason (AC-047). `target_type` must be
+         *     `"photo"` or `"comment"`; anything else is rejected with
+         *     UNSUPPORTED_REPORT_TARGET_TYPE.
+         */
+        ReportRequest: {
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ReportResponse
+         * @description What POST /reports returns once the report is recorded and added to the admin
+         *     moderation queue (AC-047). Reporting the same target a second time is rejected
+         *     with ALREADY_REPORTED instead of returning this (AC-048).
+         */
+        ReportResponse: {
+            /** Id */
+            id: string;
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @default open
+             */
+            status: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
@@ -1314,6 +1517,92 @@ export interface operations {
             };
         };
     };
+    list_moderation_queue_admin_moderation_queue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationQueueResponse"];
+                };
+            };
+        };
+    };
+    remove_moderated_content_admin_moderation__target_type___target_id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_type: string;
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationRemoveResponse"];
+                };
+            };
+            /** @description A report's target_type must be 'photo' or 'comment'. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such photo or comment to remove. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+        };
+    };
     forgot_password_auth_password_forgot_post: {
         parameters: {
             query?: never;
@@ -1652,6 +1941,60 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    create_report_route_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description A report's target_type must be 'photo' or 'comment'. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such photo or comment to report. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description already_reported: you have already reported this item. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

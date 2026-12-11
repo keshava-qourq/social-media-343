@@ -32,6 +32,7 @@ from app.auth import (
 )
 from app.errors import (
     AGE_NOT_CONFIRMED,
+    ALREADY_REPORTED,
     AVATAR_MAX_SIZE_MB,
     AVATAR_TOO_LARGE,
     BIO_MAX_LENGTH,
@@ -47,18 +48,25 @@ from app.errors import (
     INVALID_PHOTO_FILE,
     INVALID_RESET_TOKEN,
     INVALID_VERIFICATION_TOKEN,
+    MODERATION_TARGET_NOT_FOUND,
     PASSWORD_TOO_WEAK,
     PHOTO_MAX_SIZE_MB,
     PHOTO_NOT_FOUND,
     PHOTO_NOT_OWNED,
+    REPORT_TARGET_NOT_FOUND,
     RESET_LINK_EXPIRED,
     UNSUPPORTED_AVATAR_TYPE,
+    UNSUPPORTED_REPORT_TARGET_TYPE,
     USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import Comment, EmailToken, Follow, Like, Photo, User
+from app.models import Comment, EmailToken, Follow, Like, Notification, Photo, Report, User
 from app.schemas import SignupRequest
+
+# A report's target_type must be one of these (AC-047); anything else is rejected with
+# UNSUPPORTED_REPORT_TARGET_TYPE in the route before create_report is ever called.
+REPORT_TARGET_TYPES = ("photo", "comment")
 
 # Photos in this status are shown on a public profile grid (AC-016); any other status
 # (still processing, removed, ...) is kept in the table but hidden from visitors.
@@ -579,6 +587,77 @@ def get_feed_page(
     return entries, next_cursor
 
 
+# Notification types recorded by create_notification (AC-044).
+NOTIFICATION_TYPE_FOLLOW = "follow"
+NOTIFICATION_TYPE_LIKE = "like"
+NOTIFICATION_TYPE_COMMENT = "comment"
+
+
+def create_notification(
+    session: Session,
+    *,
+    user_id: str,
+    type: str,
+    actor_id: str,
+    photo_id: str | None = None,
+) -> Notification:
+    """Record an in-app notification for `user_id` describing `actor_id`'s action
+    (AC-044): a follow, a like or a comment, the last two carrying the `photo_id` they
+    occurred on. Delivered in-app only: this never sends an email (AC-046)."""
+    notification = Notification(
+        id=str(uuid4()),
+        user_id=user_id,
+        type=type,
+        actor_id=actor_id,
+        photo_id=photo_id,
+    )
+    session.add(notification)
+    session.flush()
+    return notification
+
+
+class NotificationEntry:
+    """One notification (AC-044), with the actor's username and, for a like or
+    comment, the photo's caption, alongside it."""
+
+    def __init__(
+        self, notification: Notification, actor_username: str, photo_caption: str | None
+    ) -> None:
+        self.notification = notification
+        self.actor_username = actor_username
+        self.photo_caption = photo_caption
+
+
+def list_notifications(session: Session, user: User) -> list[NotificationEntry]:
+    """`user`'s notifications, newest first (AC-045), each paired with the actor's
+    username and, for a like or comment notification, the photo's caption.
+
+    Marks every notification returned as read: the `is_read` each entry carries
+    reflects that state, true for every entry, regardless of its state before this
+    call.
+    """
+    rows = session.execute(
+        select(Notification, User.username, Photo.caption)
+        .join(User, Notification.actor_id == User.id)
+        .outerjoin(Photo, Notification.photo_id == Photo.id)
+        .where(Notification.user_id == user.id)
+        .order_by(Notification.created_at.desc())
+    ).all()
+    entries = [
+        NotificationEntry(notification, actor_username, photo_caption)
+        for notification, actor_username, photo_caption in rows
+    ]
+    unread_ids = [entry.notification.id for entry in entries if not entry.notification.is_read]
+    if unread_ids:
+        session.execute(
+            update(Notification).where(Notification.id.in_(unread_ids)).values(is_read=True)
+        )
+        session.flush()
+        for entry in entries:
+            entry.notification.is_read = True
+    return entries
+
+
 def _find_follow(session: Session, *, follower_id: str, followed_id: str) -> Follow | None:
     return session.scalars(
         select(Follow).where(Follow.follower_id == follower_id, Follow.followed_id == followed_id)
@@ -603,6 +682,12 @@ def follow_user(session: Session, follower: User, username: str) -> tuple[User, 
         return followee, False
     session.add(Follow(id=str(uuid4()), follower_id=follower.id, followed_id=followee.id))
     session.flush()
+    create_notification(
+        session,
+        user_id=followee.id,
+        type=NOTIFICATION_TYPE_FOLLOW,
+        actor_id=follower.id,
+    )
     return followee, True
 
 
@@ -883,6 +968,14 @@ def like_photo(session: Session, user: User, photo_id: str) -> Photo:
     if _find_like(session, photo_id=photo_id, user_id=user.id) is None:
         session.add(Like(id=str(uuid4()), photo_id=photo_id, user_id=user.id))
         session.flush()
+        if photo.user_id != user.id:
+            create_notification(
+                session,
+                user_id=photo.user_id,
+                type=NOTIFICATION_TYPE_LIKE,
+                actor_id=user.id,
+                photo_id=photo.id,
+            )
     return photo
 
 
@@ -965,6 +1058,14 @@ def add_comment(session: Session, user: User, photo_id: str, comment: str) -> Co
     new_comment = Comment(id=str(uuid4()), photo_id=photo_id, user_id=user.id, body=comment)
     session.add(new_comment)
     session.flush()
+    if photo.user_id != user.id:
+        create_notification(
+            session,
+            user_id=photo.user_id,
+            type=NOTIFICATION_TYPE_COMMENT,
+            actor_id=user.id,
+            photo_id=photo.id,
+        )
     return new_comment
 
 
@@ -984,3 +1085,102 @@ def delete_comment(session: Session, user: User, comment_id: str) -> None:
             raise HTTPException(*COMMENT_NOT_OWNED)
     session.delete(comment)
     session.flush()
+
+
+def create_report(
+    session: Session, user: User, target_type: str, target_id: str, reason: str | None
+) -> Report:
+    """Record `user`'s report of `target_type`/`target_id`, optionally with `reason`,
+    behind POST /reports (AC-047).
+
+    Raises REPORT_TARGET_NOT_FOUND when the named photo or comment does not exist
+    (including one already deleted), and ALREADY_REPORTED when `user` has already
+    reported this exact target (AC-048): the unique constraint on (reporter_id,
+    target_type, target_id) is what makes that check race-safe, but it is checked
+    explicitly first so the caller gets the dedicated error rather than a generic
+    database conflict.
+    """
+    if target_type == "photo":
+        target_exists = session.get(Photo, target_id) is not None
+    else:
+        target_exists = session.get(Comment, target_id) is not None
+    if not target_exists:
+        raise HTTPException(*REPORT_TARGET_NOT_FOUND)
+
+    existing = session.execute(
+        select(Report).where(
+            Report.reporter_id == user.id,
+            Report.target_type == target_type,
+            Report.target_id == target_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(*ALREADY_REPORTED)
+
+    report = Report(
+        id=str(uuid4()),
+        reporter_id=user.id,
+        target_type=target_type,
+        target_id=target_id,
+        reason=reason,
+        status="open",
+    )
+    session.add(report)
+    session.flush()
+    return report
+
+
+class ModerationReportEntry:
+    """One open report in the admin moderation queue (AC-049), with the username of
+    the user who filed it alongside it."""
+
+    def __init__(self, report: Report, reporter_username: str) -> None:
+        self.report = report
+        self.reporter_username = reporter_username
+
+
+def list_open_reports(session: Session) -> list[ModerationReportEntry]:
+    """Every open report on a photo or comment, newest first, behind GET
+    /admin/moderation/queue (AC-049). A report whose status is no longer "open"
+    (resolved by a prior removal) never appears here."""
+    rows = session.execute(
+        select(Report, User.username)
+        .join(User, User.id == Report.reporter_id)
+        .where(Report.status == "open")
+        .order_by(Report.created_at.desc())
+    ).all()
+    return [ModerationReportEntry(report, reporter_username) for report, reporter_username in rows]
+
+
+def remove_moderated_content(session: Session, target_type: str, target_id: str) -> int:
+    """Remove the photo or comment named by `target_type`/`target_id` from every public
+    view and resolve its open reports, behind POST
+    /admin/moderation/{target_type}/{target_id}/remove (AC-050).
+
+    Raises UNSUPPORTED_REPORT_TARGET_TYPE when `target_type` is not "photo" or
+    "comment", and MODERATION_TARGET_NOT_FOUND when there is no such target (including
+    one already removed). The target is deleted outright, the same way DELETE
+    /photos/{id} and DELETE /comments/{id} delete their own target, so it stops
+    appearing anywhere public (a photo's grid and feed entries, a comment's list) at
+    once. Every open report on that exact target is marked "resolved"; returns how
+    many were.
+    """
+    if target_type not in REPORT_TARGET_TYPES:
+        raise HTTPException(*UNSUPPORTED_REPORT_TARGET_TYPE)
+    model = Photo if target_type == "photo" else Comment
+    target = session.get(model, target_id)
+    if target is None:
+        raise HTTPException(*MODERATION_TARGET_NOT_FOUND)
+    session.delete(target)
+    session.flush()
+    result = session.execute(
+        update(Report)
+        .where(
+            Report.target_type == target_type,
+            Report.target_id == target_id,
+            Report.status == "open",
+        )
+        .values(status="resolved")
+    )
+    session.flush()
+    return result.rowcount or 0

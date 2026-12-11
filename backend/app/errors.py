@@ -97,3 +97,19 @@ COMMENT_NOT_OWNED = (
     status.HTTP_403_FORBIDDEN,
     "You can only delete your own comment, or a comment on your own photo.",
 )
+UNSUPPORTED_REPORT_TARGET_TYPE = (
+    status.HTTP_400_BAD_REQUEST,
+    "A report's target_type must be 'photo' or 'comment'.",
+)
+REPORT_TARGET_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such photo or comment to report.",
+)
+ALREADY_REPORTED = (
+    status.HTTP_409_CONFLICT,
+    "already_reported: you have already reported this item.",
+)
+MODERATION_TARGET_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such photo or comment to remove.",
+)
