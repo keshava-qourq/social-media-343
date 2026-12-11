@@ -661,6 +661,28 @@ def upload_photo(
     return photo
 
 
+def mark_photo_ready(session: Session, photo: Photo) -> None:
+    """Flip `photo` from PROCESSING_PHOTO_STATUS to READY_PHOTO_STATUS now that its
+    resize job has finished (AC-020), so it is immediately visible on the owner's
+    profile grid and in followers' feeds.
+
+    This sandbox has no real queue consumer behind SERVICES["redis-queue"]: the resize
+    job it would otherwise wait for always finishes synchronously, right after the
+    photo is stored, rather than never finishing at all.
+    """
+    photo.status = READY_PHOTO_STATUS
+    session.flush()
+
+
+def get_photo(session: Session, photo_id: str) -> Photo:
+    """The photo `photo_id` names, behind GET /photos/{id}, or PHOTO_NOT_FOUND when
+    there is none (including one already deleted)."""
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    return photo
+
+
 def delete_photo(session: Session, user: User, photo_id: str) -> None:
     """Delete `photo_id` and its stored versions, behind DELETE /photos/{id} (AC-025).
 

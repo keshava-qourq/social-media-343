@@ -1,11 +1,23 @@
 """SQLAlchemy models: one class per entity in the approved data model."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+
+def _now() -> datetime:
+    """The current instant, read fresh for each row.
+
+    Not `func.now()`: inside one PostgreSQL transaction, `now()` is frozen to the
+    transaction's start, so two photos inserted in the same test transaction (each
+    wrapped in a savepoint, never its own transaction - see tests/conftest.py) would
+    otherwise get the identical `created_at`, and "newest first" (AC-030) would have
+    nothing but an unrelated id to break the tie.
+    """
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -59,7 +71,7 @@ class Photo(Base):
     caption: Mapped[str] = mapped_column(String(2200), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ready")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+        DateTime(timezone=True), server_default=func.now(), default=_now, nullable=False
     )
 
 
