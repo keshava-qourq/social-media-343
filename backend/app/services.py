@@ -57,7 +57,7 @@ from app.errors import (
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import Comment, EmailToken, Follow, Like, Photo, User
+from app.models import Comment, EmailToken, Follow, Like, Notification, Photo, User
 from app.schemas import SignupRequest
 
 # Photos in this status are shown on a public profile grid (AC-016); any other status
@@ -579,6 +579,77 @@ def get_feed_page(
     return entries, next_cursor
 
 
+# Notification types recorded by create_notification (AC-044).
+NOTIFICATION_TYPE_FOLLOW = "follow"
+NOTIFICATION_TYPE_LIKE = "like"
+NOTIFICATION_TYPE_COMMENT = "comment"
+
+
+def create_notification(
+    session: Session,
+    *,
+    user_id: str,
+    type: str,
+    actor_id: str,
+    photo_id: str | None = None,
+) -> Notification:
+    """Record an in-app notification for `user_id` describing `actor_id`'s action
+    (AC-044): a follow, a like or a comment, the last two carrying the `photo_id` they
+    occurred on. Delivered in-app only: this never sends an email (AC-046)."""
+    notification = Notification(
+        id=str(uuid4()),
+        user_id=user_id,
+        type=type,
+        actor_id=actor_id,
+        photo_id=photo_id,
+    )
+    session.add(notification)
+    session.flush()
+    return notification
+
+
+class NotificationEntry:
+    """One notification (AC-044), with the actor's username and, for a like or
+    comment, the photo's caption, alongside it."""
+
+    def __init__(
+        self, notification: Notification, actor_username: str, photo_caption: str | None
+    ) -> None:
+        self.notification = notification
+        self.actor_username = actor_username
+        self.photo_caption = photo_caption
+
+
+def list_notifications(session: Session, user: User) -> list[NotificationEntry]:
+    """`user`'s notifications, newest first (AC-045), each paired with the actor's
+    username and, for a like or comment notification, the photo's caption.
+
+    Marks every notification returned as read: the `is_read` each entry carries
+    reflects that state, true for every entry, regardless of its state before this
+    call.
+    """
+    rows = session.execute(
+        select(Notification, User.username, Photo.caption)
+        .join(User, Notification.actor_id == User.id)
+        .outerjoin(Photo, Notification.photo_id == Photo.id)
+        .where(Notification.user_id == user.id)
+        .order_by(Notification.created_at.desc())
+    ).all()
+    entries = [
+        NotificationEntry(notification, actor_username, photo_caption)
+        for notification, actor_username, photo_caption in rows
+    ]
+    unread_ids = [entry.notification.id for entry in entries if not entry.notification.is_read]
+    if unread_ids:
+        session.execute(
+            update(Notification).where(Notification.id.in_(unread_ids)).values(is_read=True)
+        )
+        session.flush()
+        for entry in entries:
+            entry.notification.is_read = True
+    return entries
+
+
 def _find_follow(session: Session, *, follower_id: str, followed_id: str) -> Follow | None:
     return session.scalars(
         select(Follow).where(Follow.follower_id == follower_id, Follow.followed_id == followed_id)
@@ -603,6 +674,12 @@ def follow_user(session: Session, follower: User, username: str) -> tuple[User, 
         return followee, False
     session.add(Follow(id=str(uuid4()), follower_id=follower.id, followed_id=followee.id))
     session.flush()
+    create_notification(
+        session,
+        user_id=followee.id,
+        type=NOTIFICATION_TYPE_FOLLOW,
+        actor_id=follower.id,
+    )
     return followee, True
 
 
@@ -883,6 +960,14 @@ def like_photo(session: Session, user: User, photo_id: str) -> Photo:
     if _find_like(session, photo_id=photo_id, user_id=user.id) is None:
         session.add(Like(id=str(uuid4()), photo_id=photo_id, user_id=user.id))
         session.flush()
+        if photo.user_id != user.id:
+            create_notification(
+                session,
+                user_id=photo.user_id,
+                type=NOTIFICATION_TYPE_LIKE,
+                actor_id=user.id,
+                photo_id=photo.id,
+            )
     return photo
 
 
@@ -965,6 +1050,14 @@ def add_comment(session: Session, user: User, photo_id: str, comment: str) -> Co
     new_comment = Comment(id=str(uuid4()), photo_id=photo_id, user_id=user.id, body=comment)
     session.add(new_comment)
     session.flush()
+    if photo.user_id != user.id:
+        create_notification(
+            session,
+            user_id=photo.user_id,
+            type=NOTIFICATION_TYPE_COMMENT,
+            actor_id=user.id,
+            photo_id=photo.id,
+        )
     return new_comment
 
 

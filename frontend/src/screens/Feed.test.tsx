@@ -153,6 +153,136 @@ describe("Feed - empty state (AC-031)", () => {
   });
 });
 
+describe("Feed - notifications (AC-045)", () => {
+  beforeEach(() => {
+    getMock.mockImplementation((path) => {
+      if (path === "/feed") {
+        return Promise.resolve({
+          data: { photos: [], nextCursor: null, emptyStateMessage: "No photos yet." },
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 500 } });
+    });
+  });
+
+  it("[AC-045] opening notifications calls GET /notifications and shows them newest first", async () => {
+    getMock.mockImplementation((path) => {
+      if (path === "/feed") {
+        return Promise.resolve({
+          data: { photos: [], nextCursor: null, emptyStateMessage: "No photos yet." },
+          response: { status: 200 },
+        });
+      }
+      if (path === "/notifications") {
+        return Promise.resolve({
+          data: {
+            notifications: [
+              {
+                id: "n-2",
+                type: "like",
+                actorUsername: "deniz.aydin",
+                photoId: "p-1",
+                photoCaption: "x",
+                isRead: true,
+                createdAt: "2026-12-11T09:00:00Z",
+              },
+              {
+                id: "n-1",
+                type: "follow",
+                actorUsername: "hana_okamoto",
+                photoId: null,
+                photoCaption: null,
+                isRead: true,
+                createdAt: "2026-12-11T08:00:00Z",
+              },
+            ],
+          },
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 500 } });
+    });
+
+    const { container } = render(
+      <MemoryRouter>
+        <Feed />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No photos yet.")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("deniz.aydin liked your photo")).toBeInTheDocument();
+    });
+    expect(screen.getByText("hana_okamoto started following you")).toBeInTheDocument();
+
+    const html = container.innerHTML;
+    expect(html.indexOf("deniz.aydin liked your photo")).toBeLessThan(
+      html.indexOf("hana_okamoto started following you"),
+    );
+
+    expect(getMock).toHaveBeenCalledWith("/notifications", expect.anything());
+  });
+
+  it("[AC-045] shows no notifications when the list is empty", async () => {
+    getMock.mockImplementation((path) => {
+      if (path === "/feed") {
+        return Promise.resolve({
+          data: { photos: [], nextCursor: null, emptyStateMessage: "No photos yet." },
+          response: { status: 200 },
+        });
+      }
+      if (path === "/notifications") {
+        return Promise.resolve({ data: { notifications: [] }, response: { status: 200 } });
+      }
+      return Promise.resolve({ data: undefined, response: { status: 500 } });
+    });
+
+    render(
+      <MemoryRouter>
+        <Feed />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No photos yet.")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText("You have no notifications yet.")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-045] shows an error and lets the viewer retry when notifications fail to load", async () => {
+    render(
+      <MemoryRouter>
+        <Feed />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("No photos yet.")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("We could not load your notifications. Please try again."),
+      ).toBeInTheDocument();
+    });
+
+    expect(getMock).toHaveBeenCalledWith("/notifications", expect.anything());
+  });
+});
+
 describe("Feed - like a photo card (AC-034, AC-035, AC-036)", () => {
   beforeEach(() => {
     getMock.mockResolvedValue({

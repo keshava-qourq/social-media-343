@@ -9,7 +9,16 @@ import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
 const { Button, Avatar, Empty } = UI;
-const { AlertCircle, Plus, CheckCircle } = Icons;
+const { AlertCircle, Plus, CheckCircle, Bell } = Icons;
+
+// AC-044: a notification describes the action (follow, like or comment) and the user
+// who did it. Rendered word for word the same regardless of read state.
+function notificationMessage(n) {
+  if (n.type === "follow") return n.actorUsername + " started following you";
+  if (n.type === "like") return n.actorUsername + " liked your photo";
+  if (n.type === "comment") return n.actorUsername + " commented on your photo";
+  return n.actorUsername + " " + n.type;
+}
 
 const RING = "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset";
 
@@ -44,6 +53,37 @@ export default function Screen() {
   // response to POST/DELETE /feed photos.{id}/likes. The feed does not send whether the
   // viewer already liked a photo, so each card starts out not liked until the viewer acts.
   const [likeState, setLikeState] = React.useState({});
+
+  // AC-045/AC-046: in-app only notifications (follows, likes, comments). GET
+  // /notifications returns them newest first and the server marks them read as part of
+  // answering this call, so opening the panel is itself what marks them as read.
+  const [notifOpen, setNotifOpen] = React.useState(false);
+  const [notifState, setNotifState] = React.useState("idle"); // idle | loading | ready | error
+  const [notifications, setNotifications] = React.useState([]);
+
+  const loadNotifications = async () => {
+    setNotifState("loading");
+    try {
+      const { data, response } = await api.GET("/notifications", {});
+      if (response.status === 200 && data) {
+        setNotifications(data.notifications ?? []);
+        setNotifState("ready");
+      } else {
+        setNotifState("error");
+      }
+    } catch {
+      setNotifState("error");
+    }
+  };
+
+  const toggleNotifications = () => {
+    if (notifOpen) {
+      setNotifOpen(false);
+      return;
+    }
+    setNotifOpen(true);
+    loadNotifications();
+  };
 
   const likeInfoFor = (p) => likeState[p.id] ?? { count: p.likeCount, liked: false };
 
@@ -149,17 +189,69 @@ export default function Screen() {
       }}
     >
       <div className="mx-auto w-full max-w-[780px] px-3 py-[22px] lg:px-[22px]">
-        <header className="mb-[22px]">
-          <h1
-            className="text-[20px] font-semibold tracking-tight"
-            style={{ fontFamily: brand.fontHeading }}
+        <header className="mb-[22px] flex items-start justify-between gap-2.5">
+          <div>
+            <h1
+              className="text-[20px] font-semibold tracking-tight"
+              style={{ fontFamily: brand.fontHeading }}
+            >
+              Home feed
+            </h1>
+            <p className="mt-1.5 text-[13px]" style={{ color: muted }}>
+              Photos from the people you follow, newest first.
+            </p>
+          </div>
+          <Button
+            onClick={toggleNotifications}
+            aria-expanded={notifOpen}
+            className="flex items-center gap-1.5 text-[12px]"
+            style={{ backgroundColor: "transparent", color: fg, boxShadow: RING }}
           >
-            Home feed
-          </h1>
-          <p className="mt-1.5 text-[13px]" style={{ color: muted }}>
-            Photos from the people you follow, newest first.
-          </p>
+            <Bell size={14} aria-hidden="true" />
+            Notifications
+          </Button>
         </header>
+
+        {notifOpen && (
+          <div className="mb-[22px] p-3" style={surface}>
+            {notifState === "loading" && (
+              <p aria-live="polite" className="text-[12px]" style={{ color: muted }}>
+                Loading notifications
+              </p>
+            )}
+            {notifState === "error" && (
+              <div role="alert">
+                <p className="text-[12px]" style={{ color: muted }}>
+                  We could not load your notifications. Please try again.
+                </p>
+                <Button
+                  onClick={loadNotifications}
+                  className="mt-2.5 text-[12px]"
+                  style={{ backgroundColor: fg, color: brand.backgroundColor, minHeight: "44px" }}
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
+            {notifState === "ready" && notifications.length === 0 && (
+              <p className="text-[12px]" style={{ color: muted }}>
+                You have no notifications yet.
+              </p>
+            )}
+            {notifState === "ready" && notifications.length > 0 && (
+              <ol className="space-y-2.5">
+                {notifications.map((n) => (
+                  <li key={n.id} className="text-[13px] leading-[1.5]">
+                    <span>{notificationMessage(n)}</span>{" "}
+                    <span className="text-[11px]" style={{ color: muted }}>
+                      {formatWhen(n.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
 
         {state === "loading" && (
           <div aria-live="polite" className="p-3" style={surface}>

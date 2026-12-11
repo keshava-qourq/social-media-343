@@ -522,6 +522,32 @@
         }
       }
     },
+    "/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "List Notifications",
+        "operationId": "list_notifications_notifications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/auth/password/forgot": {
       "post": {
         "tags": [
@@ -1685,6 +1711,80 @@
         "type": "object",
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session token is revoked."
+      },
+      "NotificationListResponse": {
+        "properties": {
+          "notifications": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationResponse"
+            },
+            "type": "array",
+            "title": "Notifications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notifications"
+        ],
+        "title": "NotificationListResponse",
+        "description": "What GET /notifications returns: the caller's notifications newest first\n(AC-045). Fetching them marks every notification returned as read, so the\n`is_read` each carries reflects the state right after this call, not before it."
+      },
+      "NotificationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "actorUsername": {
+            "type": "string",
+            "title": "Actorusername"
+          },
+          "photoId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photoid"
+          },
+          "photoCaption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photocaption"
+          },
+          "isRead": {
+            "type": "boolean",
+            "title": "Isread"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "actorUsername",
+          "isRead",
+          "createdAt"
+        ],
+        "title": "NotificationResponse",
+        "description": "One in-app notification describing another user's action (AC-044): that they\nfollowed the recipient, liked one of the recipient's photos, or commented on one.\n`photo_id` and `photo_caption` are set for a like or comment notification and null\nfor a follow notification. Delivered in-app only (AC-046): there is no related\nemail to describe here."
       },
       "PhotoDetailResponse": {
         "properties": {

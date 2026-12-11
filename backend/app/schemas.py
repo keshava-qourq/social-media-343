@@ -283,3 +283,27 @@ class DeleteCommentResponse(ApiModel):
 
     id: str
     deleted: bool = True
+
+
+class NotificationResponse(ApiModel):
+    """One in-app notification describing another user's action (AC-044): that they
+    followed the recipient, liked one of the recipient's photos, or commented on one.
+    `photo_id` and `photo_caption` are set for a like or comment notification and null
+    for a follow notification. Delivered in-app only (AC-046): there is no related
+    email to describe here."""
+
+    id: str
+    type: str
+    actor_username: str
+    photo_id: str | None = None
+    photo_caption: str | None = None
+    is_read: bool
+    created_at: datetime
+
+
+class NotificationListResponse(ApiModel):
+    """What GET /notifications returns: the caller's notifications newest first
+    (AC-045). Fetching them marks every notification returned as read, so the
+    `is_read` each carries reflects the state right after this call, not before it."""
+
+    notifications: list[NotificationResponse]

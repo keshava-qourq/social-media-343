@@ -159,6 +159,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Notifications */
+        get: operations["list_notifications_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -675,6 +692,43 @@ export interface components {
              * @default true
              */
             revoked: boolean;
+        };
+        /**
+         * NotificationListResponse
+         * @description What GET /notifications returns: the caller's notifications newest first
+         *     (AC-045). Fetching them marks every notification returned as read, so the
+         *     `is_read` each carries reflects the state right after this call, not before it.
+         */
+        NotificationListResponse: {
+            /** Notifications */
+            notifications: components["schemas"]["NotificationResponse"][];
+        };
+        /**
+         * NotificationResponse
+         * @description One in-app notification describing another user's action (AC-044): that they
+         *     followed the recipient, liked one of the recipient's photos, or commented on one.
+         *     `photo_id` and `photo_caption` are set for a like or comment notification and null
+         *     for a follow notification. Delivered in-app only (AC-046): there is no related
+         *     email to describe here.
+         */
+        NotificationResponse: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Actorusername */
+            actorUsername: string;
+            /** Photoid */
+            photoId?: string | null;
+            /** Photocaption */
+            photoCaption?: string | null;
+            /** Isread */
+            isRead: boolean;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /**
          * PhotoDetailResponse
@@ -1310,6 +1364,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListResponse"];
                 };
             };
         };

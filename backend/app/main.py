@@ -22,6 +22,7 @@ from app.routers import (
     comments,
     feed,
     follows,
+    notifications,
     password_reset,
     photos,
     profile,
@@ -102,6 +103,7 @@ app.include_router(comments.router)
 app.include_router(auth_verification.router)
 app.include_router(feed.router)
 app.include_router(follows.router)
+app.include_router(notifications.router)
 app.include_router(password_reset.router)
 app.include_router(photos.router)
 app.include_router(profile.router)

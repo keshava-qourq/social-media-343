@@ -120,6 +120,24 @@ class Comment(Base):
     )
 
 
+class Notification(Base):
+    """One in-app notification for a user describing another user's action (AC-044):
+    that they followed, liked a photo of, or commented on a photo of the recipient.
+    Delivered in-app only (AC-046): no email is ever sent for this table's rows."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    photo_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("photos.id"), nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=_now, nullable=False
+    )
+
+
 class EmailToken(Base):
     """A single-use token mailed to a user, for example to verify their email."""
 
