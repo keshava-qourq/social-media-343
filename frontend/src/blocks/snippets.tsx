@@ -404,3 +404,55 @@ export type Section =
   | DetailListSection
   | CardGridSection;
 export type { Cell };
+
+/**
+ * AC-015: a basic privacy policy covering GDPR-style data handling, and the minimum-age
+ * notice, published and readable from the signup and account settings pages. A single
+ * reusable block so the wording stays the same wherever it is read, expanded in place
+ * rather than sending the reader to another page.
+ */
+export interface PrivacyNoticeProps {
+  className?: string;
+  style?: React.CSSProperties;
+  buttonClassName?: string;
+  buttonStyle?: React.CSSProperties;
+  textStyle?: React.CSSProperties;
+  initiallyOpen?: boolean;
+}
+export function PrivacyNotice({
+  className,
+  style,
+  buttonClassName,
+  buttonStyle,
+  textStyle,
+  initiallyOpen = false,
+}: PrivacyNoticeProps) {
+  const [open, setOpen] = React.useState(initiallyOpen);
+  return (
+    <div data-slot="privacy-notice" className={className} style={style}>
+      <button
+        type="button"
+        aria-expanded={open}
+        className={buttonClassName}
+        style={buttonStyle}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {open ? "Hide the privacy policy" : "Read the privacy policy"}
+      </button>
+      {open ? (
+        <div style={textStyle}>
+          <p>
+            Accounts are for people aged 13 and over. We keep your email, username, bio, photos and
+            the likes and comments you make, and your password is only ever stored as a hash.
+          </p>
+          <p>
+            Email is used for address verification and password resets only: we send no activity
+            email. You can ask for a copy of your data or delete your account at any time; deletion
+            removes or anonymises your account, profile, photos and personal data, ends every
+            session, and takes your username and profile out of search.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}

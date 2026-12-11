@@ -6,6 +6,32 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/me": {
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Delete Account",
+        "operationId": "delete_account_me_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAccountResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "tags": [
@@ -178,6 +204,104 @@
         }
       }
     },
+    "/users/{username}/follow": {
+      "post": {
+        "tags": [
+          "Follows"
+        ],
+        "summary": "Follow User",
+        "operationId": "follow_user_users__username__follow_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Follows"
+        ],
+        "summary": "Unfollow User",
+        "operationId": "unfollow_user_users__username__follow_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnfollowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/password/forgot": {
       "post": {
         "tags": [
@@ -268,6 +392,84 @@
         }
       }
     },
+    "/me/profile": {
+      "patch": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Update Profile",
+        "operationId": "update_profile_me_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bio must be 160 characters or fewer."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/me/avatar": {
+      "put": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Update Avatar",
+        "operationId": "update_avatar_me_avatar_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_update_avatar_me_avatar_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarUploadResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Avatar must be a JPG or PNG image."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/auth/logout": {
       "post": {
         "tags": [
@@ -334,6 +536,124 @@
         }
       }
     },
+    "/users/{username}": {
+      "get": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Get Public Profile Route",
+        "operationId": "get_public_profile_route_users__username__get",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{username}/photos": {
+      "get": {
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Get User Photos",
+        "operationId": "get_user_photos_users__username__photos_get",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoGridResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -357,6 +677,34 @@
   },
   "components": {
     "schemas": {
+      "AvatarUploadResponse": {
+        "properties": {
+          "avatarUrl": {
+            "type": "string",
+            "title": "Avatarurl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "avatarUrl"
+        ],
+        "title": "AvatarUploadResponse",
+        "description": "What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018)."
+      },
+      "Body_update_avatar_me_avatar_put": {
+        "properties": {
+          "avatar": {
+            "type": "string",
+            "format": "binary",
+            "title": "Avatar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "avatar"
+        ],
+        "title": "Body_update_avatar_me_avatar_put"
+      },
       "CurrentUser": {
         "properties": {
           "id": {
@@ -370,6 +718,28 @@
           "role": {
             "type": "string",
             "title": "Role"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatarurl"
           }
         },
         "type": "object",
@@ -379,6 +749,37 @@
           "role"
         ],
         "title": "CurrentUser"
+      },
+      "DeleteAccountResponse": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "DeleteAccountResponse",
+        "description": "What DELETE /me returns once the account, profile, photos and personal data are\nremoved or anonymised and the caller's sessions are revoked (AC-014)."
+      },
+      "FollowResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "following": {
+            "type": "boolean",
+            "title": "Following",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "FollowResponse",
+        "description": "What POST /users/{username}/follow returns (AC-027). Following your own username\nis a no-op (AC-029): `following` reads false and no relationship is created."
       },
       "ForgotPasswordRequest": {
         "properties": {
@@ -460,6 +861,111 @@
         "type": "object",
         "title": "LogoutResponse",
         "description": "What POST /auth/logout returns once the current session token is revoked."
+      },
+      "PhotoGridResponse": {
+        "properties": {
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoThumbnail"
+            },
+            "type": "array",
+            "title": "Photos"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "title": "PhotoGridResponse",
+        "description": "What GET /users/{username}/photos returns: the user's photo thumbnails, newest\nfirst (AC-016). An empty list is the empty-state of AC-017, not an error."
+      },
+      "PhotoThumbnail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "thumbnailUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnailurl"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "createdAt"
+        ],
+        "title": "PhotoThumbnail",
+        "description": "One tile of a user's photo grid (AC-016)."
+      },
+      "PublicProfileResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "avatarUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatarurl"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "followerCount": {
+            "type": "integer",
+            "title": "Followercount"
+          },
+          "followingCount": {
+            "type": "integer",
+            "title": "Followingcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "followerCount",
+          "followingCount"
+        ],
+        "title": "PublicProfileResponse",
+        "description": "What GET /users/{username} returns: the public profile fields a visitor sees\n(AC-016). Never returned for a banned or deleted account (AC-016's \"hidden if\nbanned or deleted\"); that username reads as USER_NOT_FOUND instead."
       },
       "ResendVerificationRequest": {
         "properties": {
@@ -571,6 +1077,53 @@
           "username"
         ],
         "title": "SignupResponse"
+      },
+      "UnfollowResponse": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "following": {
+            "type": "boolean",
+            "title": "Following",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "UnfollowResponse",
+        "description": "What DELETE /users/{username}/follow returns once the follow relationship (if\nany) is removed (AC-028)."
+      },
+      "UpdateProfileRequest": {
+        "properties": {
+          "bio": {
+            "type": "string",
+            "title": "Bio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bio"
+        ],
+        "title": "UpdateProfileRequest",
+        "description": "What PATCH /me/profile accepts: the caller's new bio (AC-018). A bio longer than\nthe allowed length is rejected with BIO_TOO_LONG (AC-019) rather than enforced here,\nso the error response can state the maximum length."
+      },
+      "UpdateProfileResponse": {
+        "properties": {
+          "bio": {
+            "type": "string",
+            "title": "Bio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bio"
+        ],
+        "title": "UpdateProfileResponse",
+        "description": "What PATCH /me/profile returns once the bio is saved (AC-018)."
       },
       "ValidationError": {
         "properties": {

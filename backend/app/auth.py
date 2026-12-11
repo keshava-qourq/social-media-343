@@ -58,6 +58,8 @@ class CurrentUser(ApiModel):
     id: str
     email: str
     role: str
+    bio: str | None = None
+    avatar_url: str | None = None
 
 
 def hash_password(password: str) -> str:
@@ -216,6 +218,18 @@ def current_user(
     return user
 
 
+def require_admin(user: Annotated[User, Depends(current_user)]) -> User:
+    """`current_user`, but only when the caller's role is `ADMIN_ROLE`.
+
+    Used by admin-only routes such as POST /admin/users/{id}/ban (AC-013): a signed-in
+    user who is not an admin gets 403, distinct from the 401 an unauthenticated caller
+    gets from `current_user` itself.
+    """
+    if user.role != ADMIN_ROLE:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin access required.")
+    return user
+
+
 @router.post(
     "/login",
     responses={
@@ -232,4 +246,10 @@ def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> L
 
 @router.get("/me")
 def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
-    return CurrentUser(id=str(getattr(user, _KEY)), email=user.email, role=user.role)
+    return CurrentUser(
+        id=str(getattr(user, _KEY)),
+        email=user.email,
+        role=user.role,
+        bio=user.bio,
+        avatar_url=user.avatar_url,
+    )

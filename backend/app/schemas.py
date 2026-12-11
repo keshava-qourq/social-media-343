@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
+
 from pydantic import Field
 
 from app.api_model import ApiModel
@@ -88,3 +90,74 @@ class ResetPasswordResponse(ApiModel):
     account's prior sessions are revoked (AC-010, AC-009)."""
 
     password_reset: bool = True
+
+
+class DeleteAccountResponse(ApiModel):
+    """What DELETE /me returns once the account, profile, photos and personal data are
+    removed or anonymised and the caller's sessions are revoked (AC-014)."""
+
+    deleted: bool = True
+
+
+class PublicProfileResponse(ApiModel):
+    """What GET /users/{username} returns: the public profile fields a visitor sees
+    (AC-016). Never returned for a banned or deleted account (AC-016's "hidden if
+    banned or deleted"); that username reads as USER_NOT_FOUND instead."""
+
+    username: str
+    avatar_url: str | None = None
+    bio: str | None = None
+    follower_count: int
+    following_count: int
+
+
+class PhotoThumbnail(ApiModel):
+    """One tile of a user's photo grid (AC-016)."""
+
+    id: str
+    thumbnail_url: str | None = None
+    created_at: datetime
+
+
+class PhotoGridResponse(ApiModel):
+    """What GET /users/{username}/photos returns: the user's photo thumbnails, newest
+    first (AC-016). An empty list is the empty-state of AC-017, not an error."""
+
+    photos: list[PhotoThumbnail]
+    next_cursor: str | None = None
+
+
+class UpdateProfileRequest(ApiModel):
+    """What PATCH /me/profile accepts: the caller's new bio (AC-018). A bio longer than
+    the allowed length is rejected with BIO_TOO_LONG (AC-019) rather than enforced here,
+    so the error response can state the maximum length."""
+
+    bio: str
+
+
+class UpdateProfileResponse(ApiModel):
+    """What PATCH /me/profile returns once the bio is saved (AC-018)."""
+
+    bio: str
+
+
+class AvatarUploadResponse(ApiModel):
+    """What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018)."""
+
+    avatar_url: str
+
+
+class FollowResponse(ApiModel):
+    """What POST /users/{username}/follow returns (AC-027). Following your own username
+    is a no-op (AC-029): `following` reads false and no relationship is created."""
+
+    username: str
+    following: bool = True
+
+
+class UnfollowResponse(ApiModel):
+    """What DELETE /users/{username}/follow returns once the follow relationship (if
+    any) is removed (AC-028)."""
+
+    username: str
+    following: bool = False

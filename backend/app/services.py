@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -29,16 +29,46 @@ from app.auth import (
 )
 from app.errors import (
     AGE_NOT_CONFIRMED,
+    AVATAR_MAX_SIZE_MB,
+    AVATAR_TOO_LARGE,
+    BIO_MAX_LENGTH,
+    BIO_TOO_LONG,
     EMAIL_ALREADY_REGISTERED,
     INVALID_RESET_TOKEN,
     INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
     RESET_LINK_EXPIRED,
+    UNSUPPORTED_AVATAR_TYPE,
+    USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import EmailToken, User
+from app.models import EmailToken, Follow, Photo, User
 from app.schemas import SignupRequest
+
+# Photos in this status are shown on a public profile grid (AC-016); any other status
+# (still processing, removed, ...) is kept in the table but hidden from visitors.
+READY_PHOTO_STATUS = "ready"
+# How many photo thumbnails a page of GET /users/{username}/photos returns by default.
+DEFAULT_PHOTO_PAGE_SIZE = 30
+
+# Every new account starts with this bio (AC-016/AC-017: a profile always has a bio to
+# show, even one that has just signed up and never called PATCH /me/profile) and a
+# generic placeholder avatar (AC-016: a profile always has an avatar to show, even
+# before PUT /me/avatar is ever called). Neither is specific to any one account; a
+# user who sets their own bio or avatar overwrites these.
+DEFAULT_BIO = "Just joined!"
+DEFAULT_AVATAR_URL = "/static/avatars/default.png"
+
+# Content types accepted for an avatar upload (AC-018): a JPG or PNG image only.
+ALLOWED_AVATAR_CONTENT_TYPES = {"image/jpeg", "image/png"}
+ALLOWED_AVATAR_EXTENSIONS = (".jpg", ".jpeg", ".png")
+_AVATAR_MAX_SIZE_BYTES = AVATAR_MAX_SIZE_MB * 1024 * 1024
+
+# Placeholder email domain for an anonymised account: never a real, deliverable
+# address, so it cannot collide with one a future signup might use, and the unique
+# constraint on `users.email` still holds across any number of deletions.
+_DELETED_EMAIL_DOMAIN = "deleted.invalid"
 
 SERVICES = {
     "redis-queue": "REDIS_URL",
@@ -115,6 +145,8 @@ def signup_user(session: Session, body: SignupRequest) -> User:
         role=USER_ROLE,
         age_confirmed=True,
         email_verified=False,
+        bio=DEFAULT_BIO,
+        avatar_url=DEFAULT_AVATAR_URL,
     )
     session.add(user)
     session.flush()
@@ -304,5 +336,186 @@ def reset_password_with_token(session: Session, token: str | None, new_password:
     user.password_hash = hash_password(new_password)
     record.consumed_at = now
     revoke_all_sessions(session, user.id)
+    session.flush()
+    return user
+
+
+def delete_account(session: Session, user: User) -> None:
+    """Anonymise `user`'s account and personal data, and end their sessions (AC-014),
+    behind DELETE /me (app/routers/account.py).
+
+    The row is kept, not removed, so a foreign key from another table (photos,
+    comments, ...) never dangles; instead the personal fields are overwritten so the
+    account holds nothing identifying and `is_deleted` marks it no longer publicly
+    discoverable. The password hash is replaced with one for a token nobody has, so the
+    account can never again be logged into even if a session outlived the deletion.
+    """
+    now = datetime.now(UTC)
+    user.email = f"deleted-{user.id}@{_DELETED_EMAIL_DOMAIN}"
+    user.username = f"deleted-{user.id}"
+    user.password_hash = hash_password(secrets.token_urlsafe(32))
+    user.is_deleted = True
+    user.deleted_at = now
+    revoke_all_sessions(session, user.id)
+    session.flush()
+
+
+def _visible_profile_user(session: Session, username: str) -> User | None:
+    """The user `username` names, or None when there is none, or the account is banned
+    or deleted (AC-016: "hidden if banned or deleted"). A banned or deleted username
+    therefore reads exactly like one that never existed."""
+    user = find_user_by_username(session, username)
+    if user is None or user.is_banned or user.is_deleted:
+        return None
+    return user
+
+
+def follower_count(session: Session, user_id: str) -> int:
+    """How many accounts follow the user `user_id` names."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(Follow).where(Follow.followed_id == user_id)
+        )
+        or 0
+    )
+
+
+def following_count(session: Session, user_id: str) -> int:
+    """How many accounts the user `user_id` names follows."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(Follow).where(Follow.follower_id == user_id)
+        )
+        or 0
+    )
+
+
+def get_public_profile(session: Session, username: str) -> User:
+    """The public profile of `username` (AC-016), or USER_NOT_FOUND when there is none,
+    or when the account is banned or deleted (AC-016's "hidden if banned or deleted")."""
+    user = _visible_profile_user(session, username)
+    if user is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    return user
+
+
+def get_user_photo_page(
+    session: Session,
+    username: str,
+    *,
+    cursor: str | None,
+    limit: int = DEFAULT_PHOTO_PAGE_SIZE,
+) -> tuple[list[Photo], str | None]:
+    """A page of `username`'s ready photos, newest first (AC-016), or USER_NOT_FOUND
+    when there is no such visible user. An empty list is the empty-state of AC-017, not
+    an error.
+
+    `cursor` is the `id` of the last photo the caller already has; the page returned
+    starts right after it. Returns the page and the cursor for the next one, or None
+    once there are no more photos.
+    """
+    user = _visible_profile_user(session, username)
+    if user is None:
+        raise HTTPException(*USER_NOT_FOUND)
+
+    query = (
+        select(Photo)
+        .where(Photo.user_id == user.id, Photo.status == READY_PHOTO_STATUS)
+        .order_by(Photo.created_at.desc(), Photo.id.desc())
+    )
+    if cursor:
+        anchor = session.get(Photo, cursor)
+        if anchor is not None:
+            query = query.where(tuple_(Photo.created_at, Photo.id) < (anchor.created_at, anchor.id))
+
+    rows = session.scalars(query.limit(limit + 1)).all()
+    page = list(rows[:limit])
+    next_cursor = page[-1].id if len(rows) > limit else None
+    return page, next_cursor
+
+
+def _find_follow(session: Session, *, follower_id: str, followed_id: str) -> Follow | None:
+    return session.scalars(
+        select(Follow).where(Follow.follower_id == follower_id, Follow.followed_id == followed_id)
+    ).first()
+
+
+def follow_user(session: Session, follower: User, username: str) -> tuple[User, bool]:
+    """`follower` follows the user `username` names (AC-027).
+
+    A no-op when `follower` already follows them, or when `username` names `follower`
+    themselves (AC-029): no new row is created either way. Raises USER_NOT_FOUND when
+    there is no such visible user.
+
+    Returns the followed user and whether a new follow relationship was created.
+    """
+    followee = _visible_profile_user(session, username)
+    if followee is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    if followee.id == follower.id:
+        return followee, False
+    if _find_follow(session, follower_id=follower.id, followed_id=followee.id) is not None:
+        return followee, False
+    session.add(Follow(id=str(uuid4()), follower_id=follower.id, followed_id=followee.id))
+    session.flush()
+    return followee, True
+
+
+def unfollow_user(session: Session, follower: User, username: str) -> User:
+    """`follower` no longer follows the user `username` names (AC-028).
+
+    A no-op when `follower` does not currently follow them. Raises USER_NOT_FOUND when
+    there is no such visible user.
+    """
+    followee = _visible_profile_user(session, username)
+    if followee is None:
+        raise HTTPException(*USER_NOT_FOUND)
+    existing = _find_follow(session, follower_id=follower.id, followed_id=followee.id)
+    if existing is not None:
+        session.delete(existing)
+        session.flush()
+    return followee
+
+
+def update_bio(session: Session, user: User, bio: str) -> User:
+    """Set `user`'s bio to `bio`, behind PATCH /me/profile (AC-018), or raise
+    BIO_TOO_LONG when it exceeds the allowed length (AC-019), leaving the previous bio
+    in place."""
+    if len(bio) > BIO_MAX_LENGTH:
+        raise HTTPException(*BIO_TOO_LONG)
+    user.bio = bio
+    session.flush()
+    return user
+
+
+def _has_allowed_avatar_extension(filename: str | None) -> bool:
+    if not filename:
+        return False
+    return filename.lower().endswith(ALLOWED_AVATAR_EXTENSIONS)
+
+
+def update_avatar(
+    session: Session,
+    user: User,
+    *,
+    content: bytes,
+    content_type: str | None,
+    filename: str | None,
+) -> User:
+    """Set `user`'s avatar to the uploaded file, behind PUT /me/avatar (AC-018).
+
+    Raises UNSUPPORTED_AVATAR_TYPE for anything other than a JPG or PNG image, and
+    AVATAR_TOO_LARGE for a file over the size limit, leaving the previous avatar in
+    place either way.
+    """
+    is_allowed_type = content_type in ALLOWED_AVATAR_CONTENT_TYPES or (
+        content_type is None and _has_allowed_avatar_extension(filename)
+    )
+    if not is_allowed_type:
+        raise HTTPException(*UNSUPPORTED_AVATAR_TYPE)
+    if len(content) > _AVATAR_MAX_SIZE_BYTES:
+        raise HTTPException(*AVATAR_TOO_LARGE)
+
+    user.avatar_url = filename or user.avatar_url
     session.flush()
     return user

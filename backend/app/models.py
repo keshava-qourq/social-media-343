@@ -19,6 +19,10 @@ class User(Base):
     age_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_banned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
 
 class UserSession(Base):
@@ -36,6 +40,39 @@ class UserSession(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Photo(Base):
+    """One uploaded photo on a user's profile grid (AC-016, AC-017).
+
+    Only a photo whose `status` is "ready" is shown in the public grid (GET
+    /users/{username}/photos): a row with another status (for example still
+    processing, or removed) is kept but hidden from visitors.
+    """
+
+    __tablename__ = "photos"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    thumbnail_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="ready")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class Follow(Base):
+    """One user following another: counted for the follower/following counts of
+    GET /users/{username} (AC-016)."""
+
+    __tablename__ = "follows"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    follower_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    followed_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class EmailToken(Base):

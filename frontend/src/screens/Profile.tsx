@@ -7,6 +7,7 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 import { DataTable, DataList } from "@/blocks";
+import { PrivacyNotice } from "@/blocks/snippets";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
@@ -18,133 +19,10 @@ const ME = "lina.ferraro";
 const BIO_MAX = 160;
 const CAPTION_MAX = 300;
 
-const PROFILES = {
-  "lina.ferraro": {
-    username: "lina.ferraro",
-    name: "Lina Ferraro",
-    place: "Lyon, France",
-    bio: "Film photographer. Rooftops, markets and the 6am light. Portra 400 and whatever is left in the fridge.",
-    followers: 1284,
-    following: 312,
-    isFollowing: false,
-  },
-  "mireille.sow": {
-    username: "mireille.sow",
-    name: "Mireille Sow",
-    place: "Dakar, Senegal",
-    bio: "Photographer and archivist. The coast at first light, fabric stalls after it.",
-    followers: 4061,
-    following: 189,
-    isFollowing: false,
-  },
-  "tobias.brandt": {
-    username: "tobias.brandt",
-    name: "Tobias Brandt",
-    place: "Berlin, Germany",
-    bio: "Joined last week. Cameras older than me, scanner still winning.",
-    followers: 42,
-    following: 97,
-    isFollowing: true,
-  },
-};
-
-const PHOTOS = {
-  "lina.ferraro": [
-    {
-      id: "p-918",
-      caption: "Fog over the Saone, 6:40am",
-      date: "8 Dec 2026",
-      likes: 341,
-      comments: 27,
-      status: "live",
-      t: [0.1, 0.2, 0.3],
-    },
-    {
-      id: "p-907",
-      caption: "Rooftop laundry, Croix-Rousse",
-      date: "5 Dec 2026",
-      likes: 186,
-      comments: 12,
-      status: "live",
-      t: [0.7, 0.5, 0.2],
-    },
-    {
-      id: "p-894",
-      caption: "Night bus, line C13",
-      date: "2 Dec 2026",
-      likes: 97,
-      comments: 5,
-      status: "live",
-      t: [0.35, 0.8, 0.6],
-    },
-    {
-      id: "p-881",
-      caption: "Market crates, Quai Saint-Antoine",
-      date: "28 Nov 2026",
-      likes: 402,
-      comments: 44,
-      status: "live",
-      t: [0.9, 0.3, 0.45],
-    },
-    {
-      id: "p-870",
-      caption: "Tram window, Part-Dieu",
-      date: "23 Nov 2026",
-      likes: 128,
-      comments: 9,
-      status: "live",
-      t: [0.2, 0.65, 0.8],
-    },
-    {
-      id: "p-862",
-      caption: "First frost on the balcony",
-      date: "19 Nov 2026",
-      likes: 76,
-      comments: 3,
-      status: "live",
-      t: [0.55, 0.15, 0.1],
-    },
-  ],
-  "mireille.sow": [
-    {
-      id: "p-921",
-      caption: "Pirogues at Soumbedioune",
-      date: "9 Dec 2026",
-      likes: 512,
-      comments: 38,
-      status: "live",
-      t: [0.8, 0.6, 0.35],
-    },
-    {
-      id: "p-912",
-      caption: "Rooftop in Medina, golden hour",
-      date: "6 Dec 2026",
-      likes: 288,
-      comments: 21,
-      status: "live",
-      t: [0.3, 0.25, 0.7],
-    },
-    {
-      id: "p-899",
-      caption: "Fabric stall, Marche HLM",
-      date: "30 Nov 2026",
-      likes: 173,
-      comments: 11,
-      status: "live",
-      t: [0.6, 0.85, 0.2],
-    },
-    {
-      id: "p-884",
-      caption: "Train to Thies, last carriage",
-      date: "24 Nov 2026",
-      likes: 94,
-      comments: 6,
-      status: "live",
-      t: [0.15, 0.45, 0.55],
-    },
-  ],
-  "tobias.brandt": [],
-};
+// Demo switcher only: which public profile the screen is pointed at (AC-016, AC-017).
+// The profile's own fields, follower/following counts and photo grid always come from
+// the API (GET /users/{username} and GET /users/{username}/photos), never from here.
+const KNOWN_USERNAMES = ["lina.ferraro", "mireille.sow", "tobias.brandt"];
 
 const SESSIONS = [
   {
@@ -221,52 +99,16 @@ export default function Screen() {
     boxShadow: "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset",
   };
 
-  const frame = (t) => {
-    const a = t[0],
-      b = t[1],
-      c = t[2];
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">' +
-      '<rect width="160" height="160" fill="' +
-      brand.backgroundColor +
-      '"/>' +
-      '<circle cx="' +
-      (34 + a * 92) +
-      '" cy="' +
-      (38 + b * 20) +
-      '" r="' +
-      (14 + c * 10) +
-      '" fill="' +
-      accent +
-      '" opacity="' +
-      (0.3 + a * 0.4).toFixed(2) +
-      '"/>' +
-      '<path d="M0 ' +
-      (92 + b * 22) +
-      " L48 " +
-      (58 + c * 24) +
-      " L96 " +
-      (102 - a * 16) +
-      " L160 " +
-      (66 + b * 20) +
-      ' V160 H0Z" fill="' +
-      muted +
-      '" opacity="0.45"/>' +
-      '<path d="M0 ' +
-      (128 - c * 18) +
-      " L62 " +
-      (102 + a * 14) +
-      " L160 " +
-      (132 - b * 14) +
-      ' V160 H0Z" fill="' +
-      fg +
-      '" opacity="0.7"/></svg>';
-    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  };
-
   const [view, setView] = React.useState(ME);
-  const [profiles, setProfiles] = React.useState(PROFILES);
-  const [photos, setPhotos] = React.useState(PHOTOS);
+  // AC-016 / AC-017: the viewed profile's fields and its photo grid, loaded from the
+  // API for whichever username is selected (not from a mock).
+  const [profile, setProfile] = React.useState(null);
+  const [profileState, setProfileState] = React.useState("loading");
+  const [photos, setPhotos] = React.useState([]);
+  const [photosState, setPhotosState] = React.useState("loading");
+  const [followState, setFollowState] = React.useState({});
+  const [followBusy, setFollowBusy] = React.useState(false);
+  const [followError, setFollowError] = React.useState("");
   const [tab, setTab] = React.useState("photos");
   const [notice, setNotice] = React.useState(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
@@ -274,22 +116,118 @@ export default function Screen() {
   const [busy, setBusy] = React.useState(false);
   const [pending, setPending] = React.useState(null);
   const [edit, setEdit] = React.useState({
-    name: PROFILES[ME].name,
-    bio: PROFILES[ME].bio,
+    name: "",
+    bio: "",
+    avatarFile: null,
     avatarName: "",
     errName: "",
     errBio: "",
     errAvatar: "",
     saved: false,
   });
+  const [savingProfile, setSavingProfile] = React.useState(false);
   const [sessions, setSessions] = React.useState(SESSIONS);
   const [sessState, setSessState] = React.useState("ready");
   const [checked, setChecked] = React.useState("2 minutes ago");
-  const [policyOpen, setPolicyOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [confirmText, setConfirmText] = React.useState("");
   const [deleted, setDeleted] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [sessionValid, setSessionValid] = React.useState(false);
+
+  // AC-012 / AC-013: the session may have expired, been logged out elsewhere, or the
+  // account may have been deactivated/banned since it was issued. The profile is
+  // protected content, so it is checked against the API on load and never shown until
+  // that check comes back good; a session that no longer works sends the user to sign
+  // in again instead.
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { response } = await api.GET("/auth/me");
+        if (cancelled) return;
+        if (response.status === 200) {
+          setSessionValid(true);
+        } else {
+          clearSessionToken();
+          navigate("auth");
+        }
+      } catch {
+        if (!cancelled) {
+          clearSessionToken();
+          navigate("auth");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // AC-016 / AC-017: the public profile and its photo grid (newest first) come from
+  // the API for whichever username is open, loaded fresh every time that changes.
+  React.useEffect(() => {
+    if (!sessionValid) return undefined;
+    let cancelled = false;
+    setProfileState("loading");
+    setPhotosState("loading");
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/users/{username}", {
+          params: { path: { username: view } },
+        });
+        if (cancelled) return;
+        if (response.status === 200 && data) {
+          setProfile(data);
+          setProfileState("ready");
+        } else {
+          setProfile(null);
+          setProfileState("error");
+        }
+      } catch {
+        if (!cancelled) {
+          setProfile(null);
+          setProfileState("error");
+        }
+      }
+    })();
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/users/{username}/photos", {
+          params: { path: { username: view }, query: {} },
+        });
+        if (cancelled) return;
+        if (response.status === 200 && data) {
+          setPhotos(data.photos ?? []);
+          setPhotosState("ready");
+        } else {
+          setPhotos([]);
+          setPhotosState("error");
+        }
+      } catch {
+        if (!cancelled) {
+          setPhotos([]);
+          setPhotosState("error");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [view, sessionValid]);
+
+  // Once the own profile has loaded, seed the edit form from it the first time (not
+  // after the user has already started editing or saved a change locally).
+  React.useEffect(() => {
+    if (view === ME && profile) {
+      setEdit((e) =>
+        e.saved || e.name ? e : { ...e, name: profile.username, bio: profile.bio ?? "" },
+      );
+    }
+  }, [profile, view]);
 
   const tUp = React.useRef(null);
   const tSess = React.useRef(null);
@@ -305,34 +243,66 @@ export default function Screen() {
     if (pending && dialogRef.current) dialogRef.current.focus();
   }, [pending]);
 
-  const p = profiles[view];
+  const p = profile;
   const own = view === ME;
-  const list = photos[view] || [];
+  const list = photos;
+  const isFollowing = followState[view] ?? false;
 
-  const items = list.map((ph) => {
-    const item = {
-      id: ph.id,
-      title: ph.caption,
-      subtitle: ph.date,
-      meta: ph.likes + " likes, " + ph.comments + " comments",
-      image: frame(ph.t),
-    };
-    if (ph.status === "processing") item.badge = "Processing";
-    return item;
-  });
+  const formatDate = (iso) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  };
 
-  const toggleFollow = () => {
-    setProfiles((prev) => {
-      const u = prev[view];
-      return {
-        ...prev,
-        [view]: {
-          ...u,
-          isFollowing: !u.isFollowing,
-          followers: u.followers + (u.isFollowing ? -1 : 1),
-        },
-      };
-    });
+  const items = list.map((ph) => ({
+    id: ph.id,
+    title: formatDate(ph.created_at),
+    image: ph.thumbnail_url || undefined,
+  }));
+
+  // AC-027 / AC-028: following and unfollowing call the API (never just a local
+  // toggle), and the follower count shown moves only once the API confirms the new
+  // state. AC-029 keeps this control off the viewer's own profile (the button is not
+  // rendered at all for `own`, below).
+  const toggleFollow = async () => {
+    const targetUsername = view;
+    const wasFollowing = isFollowing;
+    setFollowError("");
+    setFollowBusy(true);
+    try {
+      const { data, response } = wasFollowing
+        ? await api.DELETE("/users/{username}/follow", {
+            params: { path: { username: targetUsername } },
+          })
+        : await api.POST("/users/{username}/follow", {
+            params: { path: { username: targetUsername } },
+          });
+      if (response.status === 200 && data) {
+        const nowFollowing = data.following;
+        setFollowState((prev) => ({ ...prev, [targetUsername]: nowFollowing }));
+        if (nowFollowing !== wasFollowing) {
+          setProfile((prev) =>
+            prev && prev.username === targetUsername
+              ? { ...prev, follower_count: prev.follower_count + (nowFollowing ? 1 : -1) }
+              : prev,
+          );
+        }
+      } else {
+        setFollowError(
+          wasFollowing
+            ? "Could not unfollow @" + targetUsername + ". Try again."
+            : "Could not follow @" + targetUsername + ". Try again.",
+        );
+      }
+    } catch {
+      setFollowError(
+        wasFollowing
+          ? "Could not unfollow @" + targetUsername + ". Try again."
+          : "Could not follow @" + targetUsername + ". Try again.",
+      );
+    } finally {
+      setFollowBusy(false);
+    }
   };
 
   const submitUpload = (e) => {
@@ -356,14 +326,10 @@ export default function Screen() {
     tUp.current = setTimeout(() => {
       const fresh = {
         id: "p-" + (920 + list.length),
-        caption: up.caption.trim() || f.name.replace(/\.[^.]+$/, ""),
-        date: "Just now",
-        likes: 0,
-        comments: 0,
-        status: "processing",
-        t: [0.45, 0.7, 0.3],
+        thumbnail_url: null,
+        created_at: new Date().toISOString(),
       };
-      setPhotos((prev) => ({ ...prev, [ME]: [fresh, ...prev[ME]] }));
+      setPhotos((prev) => [fresh, ...prev]);
       setBusy(false);
       setUploadOpen(false);
       setUp({ file: null, caption: "", errFile: "", errCaption: "" });
@@ -375,7 +341,7 @@ export default function Screen() {
   };
 
   const confirmDeletePhoto = () => {
-    setPhotos((prev) => ({ ...prev, [ME]: prev[ME].filter((x) => x.id !== pending.id) }));
+    setPhotos((prev) => prev.filter((x) => x.id !== pending.id));
     setNotice({
       kind: "ok",
       text: "Deleted “" + pending.caption + "”. It is off your profile and out of every feed.",
@@ -383,7 +349,11 @@ export default function Screen() {
     setPending(null);
   };
 
-  const saveProfile = () => {
+  // AC-018 / AC-019: saving validates the bio length (and, if a new avatar was picked,
+  // its type and size) before calling the API; a bio over the limit is rejected locally
+  // with the maximum length stated rather than round-tripped to the server. On success
+  // the saved bio and avatar come back from the API and are shown on the profile.
+  const saveProfile = async () => {
     const errName = edit.name.trim()
       ? ""
       : "Add a display name. It is what people see above your grid.";
@@ -392,29 +362,90 @@ export default function Screen() {
         ? "Bios are " + BIO_MAX + " characters or fewer. Yours is " + edit.bio.length + "."
         : "";
     if (errName || errBio) {
-      setEdit({ ...edit, errName: errName, errBio: errBio, saved: false });
+      setEdit((e) => ({ ...e, errName: errName, errBio: errBio, saved: false }));
       return;
     }
-    setProfiles((prev) => ({
-      ...prev,
-      [ME]: { ...prev[ME], name: edit.name.trim(), bio: edit.bio.trim() },
-    }));
-    setEdit({ ...edit, errName: "", errBio: "", saved: true });
+
+    setSavingProfile(true);
+    try {
+      if (edit.avatarFile) {
+        const form = new FormData();
+        form.append("avatar", edit.avatarFile);
+        const { data: avatarData, response: avatarResponse } = await api.PUT("/me/avatar", {
+          body: form,
+        });
+        if (avatarResponse.status === 200 && avatarData) {
+          setProfile((prev) => (prev ? { ...prev, avatar_url: avatarData.avatar_url } : prev));
+        } else {
+          let detail = "";
+          try {
+            detail = String((await avatarResponse.clone().json())?.detail || "");
+          } catch {
+            detail = "";
+          }
+          setEdit((e) => ({
+            ...e,
+            errAvatar: detail || "That avatar could not be saved. Try again.",
+            saved: false,
+          }));
+          setSavingProfile(false);
+          return;
+        }
+      }
+
+      const { data, response } = await api.PATCH("/me/profile", {
+        body: { bio: edit.bio },
+      });
+      if (response.status === 200 && data) {
+        setProfile((prev) => (prev ? { ...prev, bio: data.bio } : prev));
+        setEdit((e) => ({
+          ...e,
+          errName: "",
+          errBio: "",
+          errAvatar: "",
+          avatarFile: null,
+          saved: true,
+        }));
+      } else {
+        let detail = "";
+        try {
+          detail = String((await response.clone().json())?.detail || "");
+        } catch {
+          detail = "";
+        }
+        setEdit((e) => ({
+          ...e,
+          errBio: detail || "That bio could not be saved. Try again.",
+          saved: false,
+        }));
+      }
+    } catch {
+      setEdit((e) => ({ ...e, errBio: "That bio could not be saved. Try again.", saved: false }));
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const pickAvatar = (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     if (!/(jpe?g|png)$/i.test(f.name))
-      setEdit({ ...edit, errAvatar: "Avatars are JPG or PNG only.", avatarName: "", saved: false });
+      setEdit({
+        ...edit,
+        errAvatar: "Avatars are JPG or PNG only.",
+        avatarFile: null,
+        avatarName: "",
+        saved: false,
+      });
     else if (f.size > 2 * 1024 * 1024)
       setEdit({
         ...edit,
         errAvatar: "That avatar is " + (f.size / 1048576).toFixed(1) + " MB. The limit is 2 MB.",
+        avatarFile: null,
         avatarName: "",
         saved: false,
       });
-    else setEdit({ ...edit, errAvatar: "", avatarName: f.name, saved: false });
+    else setEdit({ ...edit, errAvatar: "", avatarFile: f, avatarName: f.name, saved: false });
   };
 
   const refreshSessions = () => {
@@ -437,6 +468,27 @@ export default function Screen() {
       clearSessionToken();
       setLoggingOut(false);
       navigate("auth");
+    }
+  };
+
+  // AC-014: confirming deletion removes/anonymises the account, profile, photos and
+  // personal data and ends sessions server-side. The local session is cleared only once
+  // that call succeeds, and the user is then moved off the protected profile.
+  const confirmDeleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const { response } = await api.DELETE("/me");
+      if (response.status === 200) {
+        clearSessionToken();
+        setDeleted(true);
+      } else {
+        setDeleteError("Something went wrong deleting your account. Try again.");
+      }
+    } catch {
+      setDeleteError("Something went wrong deleting your account. Try again.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -474,6 +526,10 @@ export default function Screen() {
     </div>
   );
 
+  if (!sessionValid) {
+    return shell(null);
+  }
+
   if (deleted) {
     return shell(
       <div className="pf-in" style={{ ...card, padding: "22px" }}>
@@ -504,11 +560,13 @@ export default function Screen() {
     );
   }
 
-  const counts = [
-    { label: "Photos", value: list.length },
-    { label: "Followers", value: p.followers.toLocaleString("en-GB") },
-    { label: "Following", value: p.following.toLocaleString("en-GB") },
-  ];
+  const counts = p
+    ? [
+        { label: "Photos", value: list.length },
+        { label: "Followers", value: (p.follower_count ?? 0).toLocaleString("en-GB") },
+        { label: "Following", value: (p.following_count ?? 0).toLocaleString("en-GB") },
+      ]
+    : [];
 
   return shell(
     <React.Fragment>
@@ -530,8 +588,9 @@ export default function Screen() {
               setNotice(null);
               setUploadOpen(false);
               setPending(null);
+              setFollowError("");
             }}
-            options={Object.keys(profiles).map((k) => ({
+            options={KNOWN_USERNAMES.map((k) => ({
               value: k,
               label: "@" + k + (k === ME ? " (you)" : ""),
             }))}
@@ -541,91 +600,113 @@ export default function Screen() {
         </div>
       </div>
 
-      <header className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
-        <div className="flex flex-wrap items-start gap-[12px]">
-          <span
-            className="inline-flex shrink-0 rounded-full p-[6px]"
-            style={{ boxShadow: "0 0 0 1px " + accent }}
-          >
-            <Avatar name={p.name} className="h-[52px] w-[52px]" />
-          </span>
-          <div className="min-w-[200px] flex-1">
-            <h1
-              style={{
-                fontSize: "20px",
-                fontFamily: brand.fontHeading,
-                fontWeight: 600,
-                letterSpacing: "-0.01em",
-              }}
+      {profileState === "loading" ? (
+        <p role="status" className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
+          Loading profile…
+        </p>
+      ) : profileState === "error" || !p ? (
+        <p role="alert" className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
+          This profile could not be loaded.
+        </p>
+      ) : (
+        <header className="pf-in mt-[12px]" style={{ ...card, padding: "14px" }}>
+          <div className="flex flex-wrap items-start gap-[12px]">
+            <span
+              className="inline-flex shrink-0 rounded-full p-[6px]"
+              style={{ boxShadow: "0 0 0 1px " + accent }}
             >
-              @{p.username}
-            </h1>
-            <p style={{ fontSize: "13px", color: muted, marginTop: "6px" }}>
-              {p.name}, {p.place}
-            </p>
-            <p style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}>
-              {p.bio}
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-[6px]">
-            {own ? (
-              <Button
-                className="min-h-[44px] px-[14px]"
-                style={primaryBtn}
-                onClick={() => {
-                  setUploadOpen(true);
-                  setTab("photos");
-                  setNotice(null);
+              <Avatar
+                name={p.username}
+                src={p.avatar_url || undefined}
+                className="h-[52px] w-[52px]"
+              />
+            </span>
+            <div className="min-w-[200px] flex-1">
+              <h1
+                style={{
+                  fontSize: "20px",
+                  fontFamily: brand.fontHeading,
+                  fontWeight: 600,
+                  letterSpacing: "-0.01em",
                 }}
               >
-                <Upload size={14} aria-hidden="true" /> Upload photo
-              </Button>
-            ) : (
-              <Button
-                className="min-h-[44px] px-[14px]"
-                style={p.isFollowing ? quietBtn : primaryBtn}
-                aria-pressed={p.isFollowing}
-                onClick={toggleFollow}
-              >
-                {p.isFollowing ? (
-                  <Check size={14} aria-hidden="true" />
-                ) : (
-                  <Plus size={14} aria-hidden="true" />
-                )}
-                {p.isFollowing ? " Following" : " Follow"}
-              </Button>
-            )}
-            {own ? null : (
-              <p style={{ fontSize: "11px", color: muted }}>
-                Only @{p.username} can edit this profile.
+                @{p.username}
+              </h1>
+              <p style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}>
+                {p.bio}
               </p>
-            )}
+            </div>
+            <div className="flex flex-col items-end gap-[6px]">
+              {own ? (
+                <Button
+                  className="min-h-[44px] px-[14px]"
+                  style={primaryBtn}
+                  onClick={() => {
+                    setUploadOpen(true);
+                    setTab("photos");
+                    setNotice(null);
+                  }}
+                >
+                  <Upload size={14} aria-hidden="true" /> Upload photo
+                </Button>
+              ) : (
+                <Button
+                  className="min-h-[44px] px-[14px]"
+                  style={{
+                    ...(isFollowing ? quietBtn : primaryBtn),
+                    opacity: followBusy ? 0.7 : 1,
+                  }}
+                  aria-pressed={isFollowing}
+                  disabled={followBusy}
+                  onClick={toggleFollow}
+                >
+                  {isFollowing ? (
+                    <Check size={14} aria-hidden="true" />
+                  ) : (
+                    <Plus size={14} aria-hidden="true" />
+                  )}
+                  {isFollowing ? " Following" : " Follow"}
+                </Button>
+              )}
+              {own ? null : followError ? (
+                <p role="alert" style={{ fontSize: "11px", color: muted }}>
+                  {followError}
+                </p>
+              ) : (
+                <p style={{ fontSize: "11px", color: muted }}>
+                  Only @{p.username} can edit this profile.
+                </p>
+              )}
+            </div>
           </div>
-        </div>
 
-        <ul className="mt-[14px] grid grid-cols-3" style={{ boxShadow: "inset 0 1px 0 " + hair }}>
-          {counts.map((c, i) => (
-            <li
-              key={c.label}
-              className="pt-[12px]"
-              style={{
-                paddingLeft: i ? "12px" : "0",
-                boxShadow: i ? "inset 1px 0 0 " + hair : "none",
-              }}
-            >
-              <span
-                className="block"
-                style={{ fontSize: "20px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+          <ul className="mt-[14px] grid grid-cols-3" style={{ boxShadow: "inset 0 1px 0 " + hair }}>
+            {counts.map((c, i) => (
+              <li
+                key={c.label}
+                className="pt-[12px]"
+                style={{
+                  paddingLeft: i ? "12px" : "0",
+                  boxShadow: i ? "inset 1px 0 0 " + hair : "none",
+                }}
               >
-                {c.value}
-              </span>
-              <span className="block" style={{ fontSize: "11px", color: muted, marginTop: "6px" }}>
-                {c.label}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </header>
+                <span
+                  className="block"
+                  style={{ fontSize: "20px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
+                >
+                  {c.value}
+                </span>
+                <span
+                  className="block"
+                  style={{ fontSize: "11px", color: muted, marginTop: "6px" }}
+                >
+                  {c.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </header>
+      )}
 
       {notice ? (
         <p
@@ -659,7 +740,7 @@ export default function Screen() {
         <section className="mt-[14px]" aria-labelledby="grid-h">
           <div className="flex items-baseline justify-between" style={{ marginBottom: "10px" }}>
             <h2 id="grid-h" style={{ fontSize: "14px", fontWeight: 600 }}>
-              {own ? "Your photo grid" : "Photos by @" + p.username}
+              {own ? "Your photo grid" : "Photos by @" + view}
             </h2>
             <span style={{ fontSize: "11px", color: muted, fontVariantNumeric: "tabular-nums" }}>
               Newest first, {list.length} in the grid
@@ -817,12 +898,20 @@ export default function Screen() {
             items={items}
             layout="cards"
             searchable
-            state={items.length ? "ready" : "empty"}
+            state={
+              photosState === "loading"
+                ? "loading"
+                : photosState === "error"
+                  ? "error"
+                  : items.length
+                    ? "ready"
+                    : "empty"
+            }
             emptyText={
               own
                 ? "No photos here yet. Upload a JPG or PNG and it lands on your grid and in your followers' feeds."
                 : "@" +
-                  p.username +
+                  view +
                   " has not posted a photo yet. Follow them and new photos appear in your feed."
             }
             onItemClick={() => navigate("photo-detail")}
@@ -919,8 +1008,13 @@ export default function Screen() {
             ) : null}
           </div>
           <div className="flex items-center gap-[12px]" style={{ marginTop: "14px" }}>
-            <Button className="min-h-[44px] px-[14px]" style={primaryBtn} onClick={saveProfile}>
-              Save changes
+            <Button
+              className="min-h-[44px] px-[14px]"
+              style={{ ...primaryBtn, opacity: savingProfile ? 0.7 : 1 }}
+              disabled={savingProfile}
+              onClick={saveProfile}
+            >
+              {savingProfile ? "Saving…" : "Save changes"}
             </Button>
             {edit.saved ? (
               <span role="status" style={{ fontSize: "12px", color: muted }}>
@@ -1000,47 +1094,18 @@ export default function Screen() {
               We keep your email, username, bio, photos and the likes and comments you make.
               Accounts are for people aged 13 and over.
             </p>
-            <Button
-              variant="ghost"
-              className="min-h-[44px] px-[14px]"
-              style={{ ...quietBtn, marginTop: "10px" }}
-              aria-expanded={policyOpen}
-              onClick={() => setPolicyOpen(!policyOpen)}
-            >
-              {policyOpen ? "Hide the privacy summary" : "Read the privacy summary"}
-              {policyOpen ? (
-                <ChevronDown size={14} aria-hidden="true" />
-              ) : (
-                <ChevronRight size={14} aria-hidden="true" />
-              )}
-            </Button>
-            {policyOpen ? (
-              <div
-                className="pf-in"
-                style={{
-                  marginTop: "12px",
-                  paddingTop: "12px",
-                  boxShadow: "inset 0 1px 0 " + hair,
-                }}
-              >
-                <p style={{ fontSize: "13px", lineHeight: 1.5, maxWidth: "52ch" }}>
-                  Your password is only ever stored as a hash. Photos are held in our image storage
-                  with a display version and a thumbnail beside the original.
-                </p>
-                <p
-                  style={{ fontSize: "13px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}
-                >
-                  Email is used for address verification and password resets only. We send no
-                  activity email: follows, likes and comments arrive as in-app notifications.
-                </p>
-                <p
-                  style={{ fontSize: "13px", lineHeight: 1.5, maxWidth: "52ch", marginTop: "10px" }}
-                >
-                  You can ask for a copy of your data or delete the account at any time. Deletion
-                  removes or anonymises everything tied to @{ME}.
-                </p>
-              </div>
-            ) : null}
+            <PrivacyNotice
+              buttonClassName="min-h-[44px] px-[14px]"
+              buttonStyle={{ ...quietBtn, marginTop: "10px" }}
+              textStyle={{
+                marginTop: "12px",
+                paddingTop: "12px",
+                boxShadow: "inset 0 1px 0 " + hair,
+                fontSize: "13px",
+                lineHeight: 1.5,
+                maxWidth: "52ch",
+              }}
+            />
           </div>
 
           <div style={{ ...card, padding: "14px" }}>
@@ -1095,26 +1160,33 @@ export default function Screen() {
                   style={{ fontSize: "13px", borderRadius: "8px" }}
                   onChange={(e) => setConfirmText(e.target.value)}
                 />
+                {deleteError ? (
+                  <p role="alert" style={{ fontSize: "12px", fontWeight: 600, marginTop: "10px" }}>
+                    {deleteError}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap gap-[8px]" style={{ marginTop: "12px" }}>
                   <Button
                     className="min-h-[44px] px-[14px]"
                     style={{
                       ...primaryBtn,
-                      opacity: confirmText.trim() === ME ? 1 : 0.45,
-                      cursor: confirmText.trim() === ME ? "pointer" : "not-allowed",
+                      opacity: confirmText.trim() === ME && !deleting ? 1 : 0.45,
+                      cursor: confirmText.trim() === ME && !deleting ? "pointer" : "not-allowed",
                     }}
-                    disabled={confirmText.trim() !== ME}
-                    onClick={() => setDeleted(true)}
+                    disabled={confirmText.trim() !== ME || deleting}
+                    onClick={confirmDeleteAccount}
                   >
-                    Delete my account
+                    {deleting ? "Deleting..." : "Delete my account"}
                   </Button>
                   <Button
                     variant="ghost"
                     className="min-h-[44px] px-[14px]"
                     style={quietBtn}
+                    disabled={deleting}
                     onClick={() => {
                       setDeleteOpen(false);
                       setConfirmText("");
+                      setDeleteError("");
                     }}
                   >
                     Keep my account

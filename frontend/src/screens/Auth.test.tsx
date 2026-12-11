@@ -190,6 +190,15 @@ describe("Auth - signup", () => {
     openSignup();
     expect(screen.getByTestId("privacy-policy-link")).toBeInTheDocument();
   });
+
+  it("[AC-015] lets the user read the privacy policy directly on the signup page", () => {
+    openSignup();
+
+    expect(screen.queryByText(/You can ask for a copy of your data/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Read the privacy policy" }));
+
+    expect(screen.getByText(/You can ask for a copy of your data/)).toBeInTheDocument();
+  });
 });
 
 describe("Auth - email verification link", () => {

@@ -44,3 +44,21 @@ RESET_LINK_EXPIRED = (
     status.HTTP_410_GONE,
     "This reset link is no longer valid. Request a new one.",
 )
+USER_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such user.",
+)
+BIO_MAX_LENGTH = 160
+BIO_TOO_LONG = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    f"Bio must be {BIO_MAX_LENGTH} characters or fewer.",
+)
+AVATAR_MAX_SIZE_MB = 2
+AVATAR_TOO_LARGE = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    f"Avatar exceeds the {AVATAR_MAX_SIZE_MB}MB size limit.",
+)
+UNSUPPORTED_AVATAR_TYPE = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "Avatar must be a JPG or PNG image.",
+)

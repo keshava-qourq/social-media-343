@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Account */
+        delete: operations["delete_account_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -72,6 +89,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{username}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow User */
+        post: operations["follow_user_users__username__follow_post"];
+        /** Unfollow User */
+        delete: operations["unfollow_user_users__username__follow_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/password/forgot": {
         parameters: {
             query?: never;
@@ -115,6 +150,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Profile */
+        patch: operations["update_profile_me_profile_patch"];
+        trace?: never;
+    };
+    "/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Avatar */
+        put: operations["update_avatar_me_avatar_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -149,6 +218,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Public Profile Route */
+        get: operations["get_public_profile_route_users__username__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{username}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get User Photos */
+        get: operations["get_user_photos_users__username__photos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -173,6 +276,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AvatarUploadResponse
+         * @description What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018).
+         */
+        AvatarUploadResponse: {
+            /** Avatarurl */
+            avatarUrl: string;
+        };
+        /** Body_update_avatar_me_avatar_put */
+        Body_update_avatar_me_avatar_put: {
+            /**
+             * Avatar
+             * Format: binary
+             */
+            avatar: string;
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Id */
@@ -181,6 +300,36 @@ export interface components {
             email: string;
             /** Role */
             role: string;
+            /** Bio */
+            bio?: string | null;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+        };
+        /**
+         * DeleteAccountResponse
+         * @description What DELETE /me returns once the account, profile, photos and personal data are
+         *     removed or anonymised and the caller's sessions are revoked (AC-014).
+         */
+        DeleteAccountResponse: {
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+        };
+        /**
+         * FollowResponse
+         * @description What POST /users/{username}/follow returns (AC-027). Following your own username
+         *     is a no-op (AC-029): `following` reads false and no relationship is created.
+         */
+        FollowResponse: {
+            /** Username */
+            username: string;
+            /**
+             * Following
+             * @default true
+             */
+            following: boolean;
         };
         /** ForgotPasswordRequest */
         ForgotPasswordRequest: {
@@ -226,6 +375,50 @@ export interface components {
              * @default true
              */
             revoked: boolean;
+        };
+        /**
+         * PhotoGridResponse
+         * @description What GET /users/{username}/photos returns: the user's photo thumbnails, newest
+         *     first (AC-016). An empty list is the empty-state of AC-017, not an error.
+         */
+        PhotoGridResponse: {
+            /** Photos */
+            photos: components["schemas"]["PhotoThumbnail"][];
+            /** Nextcursor */
+            nextCursor?: string | null;
+        };
+        /**
+         * PhotoThumbnail
+         * @description One tile of a user's photo grid (AC-016).
+         */
+        PhotoThumbnail: {
+            /** Id */
+            id: string;
+            /** Thumbnailurl */
+            thumbnailUrl?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /**
+         * PublicProfileResponse
+         * @description What GET /users/{username} returns: the public profile fields a visitor sees
+         *     (AC-016). Never returned for a banned or deleted account (AC-016's "hidden if
+         *     banned or deleted"); that username reads as USER_NOT_FOUND instead.
+         */
+        PublicProfileResponse: {
+            /** Username */
+            username: string;
+            /** Avatarurl */
+            avatarUrl?: string | null;
+            /** Bio */
+            bio?: string | null;
+            /** Followercount */
+            followerCount: number;
+            /** Followingcount */
+            followingCount: number;
         };
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
@@ -284,6 +477,38 @@ export interface components {
              */
             verificationEmailSent: boolean;
         };
+        /**
+         * UnfollowResponse
+         * @description What DELETE /users/{username}/follow returns once the follow relationship (if
+         *     any) is removed (AC-028).
+         */
+        UnfollowResponse: {
+            /** Username */
+            username: string;
+            /**
+             * Following
+             * @default false
+             */
+            following: boolean;
+        };
+        /**
+         * UpdateProfileRequest
+         * @description What PATCH /me/profile accepts: the caller's new bio (AC-018). A bio longer than
+         *     the allowed length is rejected with BIO_TOO_LONG (AC-019) rather than enforced here,
+         *     so the error response can state the maximum length.
+         */
+        UpdateProfileRequest: {
+            /** Bio */
+            bio: string;
+        };
+        /**
+         * UpdateProfileResponse
+         * @description What PATCH /me/profile returns once the bio is saved (AC-018).
+         */
+        UpdateProfileResponse: {
+            /** Bio */
+            bio: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -312,6 +537,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    delete_account_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteAccountResponse"];
+                };
+            };
+        };
+    };
     login_auth_login_post: {
         parameters: {
             query?: never;
@@ -464,6 +709,82 @@ export interface operations {
             };
         };
     };
+    follow_user_users__username__follow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unfollow_user_users__username__follow_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnfollowResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     forgot_password_auth_password_forgot_post: {
         parameters: {
             query?: never;
@@ -544,6 +865,68 @@ export interface operations {
             };
         };
     };
+    update_profile_me_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateProfileResponse"];
+                };
+            };
+            /** @description Bio must be 160 characters or fewer. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_avatar_me_avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_update_avatar_me_avatar_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarUploadResponse"];
+                };
+            };
+            /** @description Avatar must be a JPG or PNG image. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     logout_auth_logout_post: {
         parameters: {
             query?: never;
@@ -606,6 +989,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_public_profile_route_users__username__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProfileResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_photos_users__username__photos_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoGridResponse"];
+                };
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
