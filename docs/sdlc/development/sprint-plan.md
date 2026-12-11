@@ -82,7 +82,7 @@ Capacity: 20 points · Committed: 16
 
 Change requests (CHG-001)
 
-Capacity: 20 points · Committed: 9
+Capacity: 20 points · Committed: 11
 
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
@@ -90,6 +90,9 @@ Capacity: 20 points · Committed: 9
 | US-024 | Story | Fix input focus loss on the password reset form | 2 | frontend-agent | — |
 | US-025 | Story | Fix input focus loss on the edit-profile bio field | 2 | frontend-agent | — |
 | US-026 | Story | Automated typing regression test for the auth page | 2 | qa-agent | — |
+| US-027 | Story | Update primary button colour on the auth page | 2 | frontend-agent | — |
+| ↳ US-027-T1 | Task | Update primary button style | — | frontend-agent | — |
+| ↳ US-027-T2 | Task | Verify colour change across states | — | qa-agent | — |
 
 ## Unscheduled
 

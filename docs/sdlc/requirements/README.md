@@ -5,189 +5,129 @@
 <!-- sdlc:auto:start narrative -->
 ## Summary
 
-### REQ-STACK · approved · source: requirements:technology_stack
+### REQ-STACK · approved · source: requirements:technology-stack
 
-Product owner approved an exact technology stack: FastAPI backend, AWS cloud, PostgreSQL 16 database, React 19 frontend. Design must use exactly these, no substitutions.
+Product owner approved an exact technology stack: FastAPI backend, AWS cloud, PostgreSQL 16 database, React 19 frontend. Teams must design against these exactly, no substitutions.
 
-- Backend: FastAPI 0.115 -- lean Python framework for signup/login, uploads, follows, likes, comments, notifications and moderation-queue JSON endpoints; pairs with Pillow for server-side resize/thumbnail processing, keeping one small, fast-to-ship codebase.
-- Cloud: AWS -- hosts public object storage (S3) plus CDN delivery for user photos worldwide, and runs the rest of the app under one account/bill; widely supported for a first launch.
-- Database: PostgreSQL 16 -- models the app's relational data (users follow users, photos have likes/comments, reports point at content) and enforces rules like one-like-per-user at the DB level; comfortably powers feed/profile/search at hundreds-to-thousands of users scale without a separate search engine.
-- Frontend: React 19 -- supports the responsive, image-heavy, interactive SPA experience (infinite scroll, live-updating like/comment counts, in-app notifications) without page reloads; largest developer pool for shipping a solid first version on tight scope.
+Requirements version 2, status approved.
+- Backend: FastAPI 0.115 -- handles signup/login, uploads, follows, likes, comments, notifications, moderation queue endpoints; pairs with Pillow for server-side resize/thumbnail generation; keeps one small, fast-to-ship Python codebase.
+- Cloud: AWS -- hosts the app and provides S3 object storage plus a CDN for serving user-uploaded photos publicly worldwide under one account/bill; widely supported for first-launch hosting help.
+- Database: PostgreSQL 16 -- models relational data (users follow users, photos have likes/comments, reports point at content), enforces constraints like one-like-per-user at the DB level; expected to comfortably power feed, profile grids, and username/name search at hundreds to a few thousand users without a separate search engine.
+- Frontend: React 19 -- supports a responsive, mobile-friendly, image-heavy SPA with infinite-scroll feed, live-updating like/comment counts, and in-app notifications without page reloads; largest developer pool for shipping a tight-scope first version.
+
+**Related:** REQ-SERVICES, REQ-SCOPE
 
 ### REQ-SERVICES · approved · source: requirements:services
 
-Product owner approved exactly three runtime services: Amazon S3 for file storage, SendGrid for transactional email, and a Redis-backed queue for background image processing.
+Three runtime services approved: Amazon S3 for photo storage, SendGrid for transactional email, and a Redis-backed queue for background image processing.
 
-- File storage: Amazon S3 (saas). Env: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET. Rationale: durable cloud object storage for uploaded JPG/PNG photos (<=5MB) plus their generated display and thumbnail versions, served publicly.
-- Email: SendGrid (saas). Env: SENDGRID_API_KEY. Rationale: transactional email only, for account verification and password reset, reliably delivered from day one without running a mail server.
-- Queue: Redis (container redis:7-alpine), used as a job queue. Env: REDIS_URL (implied by required API keys list). Rationale: offloads resize/compression of uploads into display and thumbnail versions to a background job so uploads feel instant.
-Full required API key/env list: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET, SENDGRID_API_KEY.
+- File storage: Amazon S3 (SaaS). Env vars: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET. Stores uploaded JPG/PNG photos (up to 5MB) plus generated display and thumbnail versions, served publicly.
+- Email: SendGrid (SaaS). Env var: SENDGRID_API_KEY. Used only for transactional email: account verification and password reset; avoids running a mail server and improves deliverability.
+- Queue: Redis (container redis:7-alpine), used as a job queue. Runs resize/compression of uploads into display and thumbnail versions in the background so uploads feel instant.
+Full API key list confirmed for the app: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_SECRET_ACCESS_KEY, REDIS_URL, S3_BUCKET, SENDGRID_API_KEY. All values are to be set via environment/secrets store, not hard-coded.
+
+**Related:** REQ-STACK
 
 ### REQ-SCOPE · approved · source: requirements:scope
 
-Delivery scope is lightweight, v1. In-scope capabilities cover core account, profile, photo, follow/feed, like/comment, search/explore, notification and moderation functionality; several features are explicitly excluded from this build.
+Delivery scope is 'lightweight' (requirements v2, approved). In-scope capabilities cover core account, profile, photo, follow, feed, like and comment functionality; several commonly-expected features are explicitly excluded from this build.
 
-In scope: email/password signup, login and logout; public profile with avatar, bio and photo grid; photo upload with caption (JPG/PNG, max 5MB); server-side resize into display and thumbnail versions; delete own photos; follow/unfollow; home feed of followed users, newest first, with infinite scroll; like a photo (once per user); flat text comments; Amazon S3 for photo storage; email/password sign-in only (no social login); plain-text captions and comments with a length limit.
+In scope capabilities: email/password signup, login, logout (no social login); public profile with avatar, bio, photo grid; photo upload with caption (JPG/PNG, max 5MB); server-side resize into display and thumbnail versions; delete own photos; follow/unfollow other users; home feed of followed users, newest first, with infinite scroll; like a photo (once per user); flat text comments on photos; Amazon S3 for photo storage; plain-text captions and comments with a length limit.
 Out of scope -- not to be designed or built: automated image/text content screening (AI moderation); algorithmic suggested-users / 'people you may know' recommendations; native iOS/Android mobile apps; direct messaging / private chat between users.
 
-### REQ-FEAT-SIGNIN · approved · source: requirements:Sign-in & accounts
+**Related:** REQ-STACK, REQ-SERVICES
 
-Covers account creation, email verification, login/logout, password reset, and account/data deletion.
+### FR-AUTH · approved · source: requirements:capabilities-in-scope
 
-- Sign up with email and password: unique email, password meeting strength rules, unique username, age-13+ confirmation required; rejected if email already registered or age not confirmed; verification email sent on success.
-- Verify email address: user confirms via a valid link, marking email verified; expired or already-used links rejected with option to request a new one.
-- Log in and log out: login with email/password lands on home feed; logout ends session so protected pages can't be accessed again without logging back in.
-- Reset a forgotten password: request sends a reset link for a registered email; valid link lets user set a new password and then log in with it; expired/used links rejected with option to request another.
-- Delete my account and data: logged-in user confirms deletion in settings to remove or anonymise account, profile, photos and personal data, end sessions, and stop public discoverability; signup and settings pages link to the basic privacy policy.
+Users can sign up, log in, and log out using email and password only; no social login is supported.
 
-### REQ-FEAT-PROFILES · approved · source: requirements:Profiles
+Capability: 'Email and password signup, login and logout' and 'Email and password sign-in (no social login)'. Scope explicitly excludes social-login flows.
 
-Covers viewing any public profile and editing one's own profile (avatar and bio).
+**Related:** REQ-SCOPE
 
-- View a public profile: visitor or user sees username, avatar, bio, follower/following counts, and a newest-first grid of photo thumbnails; a profile with no photos shows avatar/bio plus an empty-state message instead of the grid.
-- Edit my profile: logged-in user uploads a JPG/PNG avatar within the size limit and saves a bio within the length limit, both then shown on the profile; a bio over the limit is rejected with the maximum shown.
+### FR-PROFILE · approved · source: requirements:capabilities-in-scope
 
-### REQ-FEAT-PHOTOS · approved · source: requirements:Photos
+Each user has a public profile showing avatar, bio, and a grid of their photos.
 
-Covers uploading a captioned photo, server-side generation of display/thumbnail versions, and deleting one's own photo.
+Capability: 'Public profile with avatar, bio and photo grid'.
 
-- Upload a photo with a caption: logged-in user uploads JPG/PNG <=5MB with a plain-text caption within the length limit; stored and appears on profile and in followers' feeds; wrong type/size files or over-length captions rejected with limits explained.
-- Create display and thumbnail versions: each valid upload is processed server-side into a display-sized version and a thumbnail version, both stored in cloud photo storage; thumbnails used in grids/feeds, display version used in photo detail view.
-- Delete my own photo: owner confirms deletion to remove the photo and its stored versions so it no longer appears on profile or any feed; no delete action offered on photos the user does not own.
+**Related:** REQ-SCOPE
 
-**Related:** REQ-NFR-009
+### FR-PHOTO · approved · source: requirements:capabilities-in-scope
 
-### REQ-FEAT-FOLLOW-FEED · approved · source: requirements:Follows & feed
+Users can upload a JPG or PNG photo up to 5MB with a plain-text caption (length-limited), stored in Amazon S3; the server generates display and thumbnail versions; users can delete their own photos.
 
-Covers following/unfollowing users and viewing/scrolling the home feed.
+Capabilities: 'Photo upload with caption (JPG/PNG, max 5MB)'; 'Server-side resize into display and thumbnail versions'; 'Delete own photos'; 'Amazon S3 for photo storage'; 'Plain-text captions and comments with a length limit' (caption portion). Resize/thumbnail generation runs via the Redis-backed queue (see REQ-SERVICES) so uploads are non-blocking.
 
-- Follow and unfollow a user: logged-in user follows another to add their new photos to the home feed and increase that user's follower count, or unfollows to reverse this; no follow/unfollow action offered on the user's own profile.
-- View my home feed newest first: logged-in user sees photos from followed users in reverse-chronological order, each with caption, like count and comment count; empty-state message shown and prompts finding/following users when following no one or they have no photos.
-- Load more feed items on scroll: scrolling to the end of a feed with more items loads and appends the next page of older photos; at the oldest photo, no more loading occurs and an end-of-feed indication is shown.
+**Related:** REQ-SCOPE, REQ-SERVICES
 
-### REQ-FEAT-LIKES-COMMENTS · approved · source: requirements:Likes & comments
+### FR-FOLLOW · approved · source: requirements:capabilities-in-scope
 
-Covers liking/unliking photos and leaving/deleting flat-list comments.
+Users can follow and unfollow other users.
 
-- Like and unlike a photo: logged-in user likes a photo to increase its like count by one and mark it liked by them, counted only once per user even if liked again; removing the like decreases the count by one and clears the liked state.
-- Comment on a photo: logged-in user leaves a plain-text comment within the length limit, appearing in a flat non-threaded list attributed to them; empty or over-length comments rejected with the rule shown; a user can delete their own comments or comments on their own photos.
+Capability: 'Follow and unfollow other users'.
 
-**Related:** REQ-NFR-006
+**Related:** REQ-SCOPE
 
-### REQ-FEAT-SEARCH-EXPLORE · approved · source: requirements:Search & explore
+### FR-FEED · approved · source: requirements:capabilities-in-scope
 
-Covers searching for users and browsing the explore page of public photos.
+The home feed shows photos from followed users, newest first, loaded via infinite scroll. Explicitly excludes algorithmic suggested-users recommendations.
 
-- Search for users: visitor or user enters a term matching usernames or names and sees a list of matching public profiles they can open; a term matching no users shows a no-results message.
-- Browse the explore page: visitor or user opens an explore page showing a grid of recent or popular public photos they can open in detail; photos that have been removed or whose owner was banned do not appear.
+Capability: 'Home feed of followed users, newest first, with infinite scroll'. Out-of-scope note: algorithmic 'people you may know' suggestions are not part of this feature.
 
-### REQ-FEAT-NOTIFICATIONS · approved · source: requirements:Notifications
+**Related:** REQ-SCOPE
 
-Covers in-app notifications for follows, likes and comments.
+### FR-ENGAGE · approved · source: requirements:capabilities-in-scope
 
-- Receive in-app notifications: user gets an in-app notification when someone follows them, likes one of their photos, or comments on one of their photos, describing the action and the user involved; opening notifications shows them newest first and marks them read; delivered in-app only, with no activity email sent.
+Users can like a photo (once per user, enforced at the database level) and leave flat, plain-text comments with a length limit.
 
-### REQ-FEAT-MODERATION-ADMIN · approved · source: requirements:Moderation & admin
+Capabilities: 'Like a photo (once per user)'; 'Flat text comments on photos'; 'Plain-text captions and comments with a length limit' (comment portion). One-like-per-user is called out in the technology stack rationale as a PostgreSQL-enforced constraint.
 
-Covers reporting content, admin review of the moderation queue, and banning users.
+**Related:** REQ-SCOPE
 
-- Report a photo or comment: logged-in user reports a photo or comment, optionally with a reason, recorded in the admin moderation queue; reporting the same item again tells the user it is already reported and records no duplicate.
-- Review the moderation queue: admin opens the queue to see reported photos/comments with their reports and open each item; removing an item takes it out of all public views and resolves the related reports.
-- Ban a user: admin can ban a user, ending their sessions, stopping login, and removing their profile and photos from public discovery; a banned user attempting to log in is refused with a message that the account is banned.
+### NFR-SCALE · approved · source: requirements:technology-stack
 
-**Related:** REQ-NFR-005
+The system is expected to comfortably serve hundreds to a few thousand users, with the feed, profile grids, and username/name search running on PostgreSQL alone -- no separate search engine.
 
-### REQ-NFR-001 · approved · source: requirements:NFR-001
-
-[security] Passwords must be stored only as a hash, never plain text.
-
-The system stores account passwords only as a hash and never in plain text, including when a password is changed through the forgotten-password reset flow.
-
-**Related:** REQ-FEAT-SIGNIN
-
-### REQ-NFR-002 · approved · source: requirements:NFR-002
-
-[security] Sessions must expire and can be ended immediately by logout or admin action.
-
-A logged-in session expires once its inactivity or absolute lifetime is exceeded, and ends immediately on logout or when an admin deactivates or bans the account; protected pages and the API cannot be accessed without logging in again afterward.
-
-**Related:** REQ-FEAT-SIGNIN
-
-### REQ-NFR-003 · approved · source: requirements:NFR-003
-
-[security] Login failures must show a single generic error that doesn't reveal which field was wrong.
-
-When login fails, the user is shown a single generic error that does not reveal whether the email or the password was incorrect.
-
-**Related:** REQ-FEAT-SIGNIN
-
-### REQ-NFR-004 · approved · source: requirements:NFR-004
-
-[security] Verification and password-reset links must expire and be single-use.
-
-Email verification and password-reset links stop working once expired or already used, and the user is offered a way to request a new one.
-
-**Related:** REQ-FEAT-SIGNIN
-
-### REQ-NFR-005 · approved · source: requirements:NFR-005
-
-[security] Moderation tools must be restricted to admins only.
-
-Only users signed in as an admin can open the moderation queue, remove reported content or ban users; a regular user attempting to reach these tools is denied access.
-
-**Related:** REQ-FEAT-MODERATION-ADMIN
-
-### REQ-NFR-006 · approved · source: requirements:NFR-006
-
-[security] Delete actions are restricted to content owners (and, for comments, also the photo owner).
-
-Delete actions are offered and allowed only to the owner of a photo; comment deletion is allowed only to the comment's author or the owner of the photo it sits on; no delete action is available on content a user does not own.
-
-**Related:** REQ-FEAT-PHOTOS, REQ-FEAT-LIKES-COMMENTS
-
-### REQ-NFR-007 · approved · source: requirements:NFR-007
-
-[privacy] Confirmed account deletion must remove/anonymise data and end public discoverability.
-
-When a user confirms account deletion, their account, profile, photos and personal data are removed or anonymised, their sessions end, and their username and profile are no longer publicly discoverable.
-
-**Related:** REQ-FEAT-SIGNIN
-
-### REQ-NFR-008 · approved · source: requirements:NFR-008
-
-[compliance] Minimum age self-attestation (13+) is required at signup, and a published privacy policy covering GDPR-style data handling and the minimum-age notice must be readable from signup and settings.
-
-Registration requires the user to self-attest they are at least 13 years old, and signup is rejected otherwise; a basic privacy policy covering GDPR-style data handling and the minimum-age notice is published and readable from the signup and settings pages. Note: input does not name a specific industry/domain-skill regulation beyond this GDPR-style reference, so no additional regulatory mapping is asserted here.
-
-**Related:** REQ-FEAT-SIGNIN
-
-### REQ-NFR-009 · approved · source: requirements:NFR-009
-
-[performance] Photos must be resized server-side into thumbnail/display versions, processed in the background, to keep loading and uploads fast.
-
-Uploaded images are resized and compressed server-side into a thumbnail and a display version so that grids and feeds use thumbnails and the detail view uses the display version, keeping photo loading fast; this processing happens in the background so uploads feel instant.
-
-**Related:** REQ-FEAT-PHOTOS
-
-### REQ-NFR-010 · approved · source: requirements:NFR-010
-
-[usability] The product must be a responsive, mobile-friendly web app with no-reload interactions.
-
-The product is delivered as a responsive, mobile-friendly web app where interactions such as infinite-scroll feeds and like/comment counts update without a full page reload.
+Stated as rationale for the PostgreSQL 16 choice: 'At hundreds to a few thousand users it will comfortably power the feed, profile grids, and username/name search without any extra search engine.' This sets an implicit scale ceiling for the lightweight delivery scope; revisit the database choice if usage is expected to exceed this range.
 
 **Related:** REQ-STACK
 
-### REQ-NFR-011 · approved · source: requirements:NFR-011
+### NFR-PERF-ASYNC · approved · source: requirements:services
 
-[scalability, accepted risk] First version is sized for hundreds to a few thousand users; large-scale performance tuning is explicitly deprioritised.
+Photo resizing/compression must not block the upload request; it runs asynchronously via a Redis-backed queue so uploads feel instant even on mobile.
 
-This first version targets hundreds to a few thousand users, and shipping a solid first version is prioritised over large-scale performance tuning. Target: hundreds to a few thousand users. Flagged in the input as an accepted risk.
+Rationale given for the Redis queue service: 'Resizing and compressing a 5MB upload into display and thumbnail versions shouldn't block the user's upload request; a Redis-backed job queue does that work in the background so uploads feel instant even on mobile.'
 
-**Related:** REQ-STACK
+**Related:** REQ-SERVICES, FR-PHOTO
+
+### NFR-DELIVERY · approved · source: requirements:technology-stack
+
+Uploaded photos must be durably stored and served quickly to a worldwide audience.
+
+Rationale given for choosing AWS: 'You're storing user-uploaded photos in cloud object storage and serving them publicly worldwide; AWS gives you S3 for that storage plus a CDN to deliver images fast.' Durability and global delivery are treated as requirements of the storage/CDN layer, not optional.
+
+**Related:** REQ-STACK, REQ-SERVICES
+
+### NFR-USABILITY · approved · source: requirements:technology-stack
+
+The UI must be responsive, mobile-friendly, and support interactions (infinite-scroll feed, live-updating like/comment counts, in-app notifications) without full page reloads.
+
+Rationale given for choosing React 19: 'Your product is a responsive, mobile-friendly photo app with infinite-scroll feeds, live-updating like/comment counts, and in-app notifications -- all interactions that happen without a page reload.'
+
+**Related:** REQ-STACK, FR-FEED, FR-ENGAGE
+
+### NFR-EMAIL-RELIABILITY · approved · source: requirements:services
+
+Transactional email (verification, password reset) must be delivered reliably and avoid spam filtering.
+
+Rationale given for choosing SendGrid: 'SendGrid delivers these reliably from day one without you running a mail server, and keeps those messages out of spam folders.' Limited to account verification and password reset; no other email use is in scope.
+
+**Related:** REQ-SERVICES, FR-AUTH
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start summary -->
-**Requirements version:** v2  
+**Requirements version:** v3  
 **Delivery scope:** lightweight  
 **Approved:** 2026-12-11
 
@@ -314,6 +254,18 @@ Assumptions: The product is free to use with no payments, billing, or paid tiers
 | AC-062 | the Sign in tab is open on /auth | the test types "grainline_user" into Username, "user@example.com" into Email address and "Password123" into Password | each field retains every typed character and never loses focus during the sequence |
 | AC-063 | the Create account tab is open on /auth | the test types "grainline_user" into Username, "user@example.com" into Email address and "Password123" into Password | each field retains every typed character and never loses focus during the sequence |
 | AC-064 | the typing test suite | it is run in CI | it fails if any of the three fields on either tab drops focus or loses characters during continuous typing |
+
+### US-027: Update primary button colour on the auth page
+
+**Priority:** low
+
+> As a visitor, I want the Sign in and Create account primary buttons to use the new blue colour scheme with a darker hover state, so that the auth page reflects the updated brand colours instead of the old black buttons.
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-065 | the /auth page is open on the Sign in tab | the page renders | the Sign in button background colour is #2563EB instead of black |
+| AC-066 | the /auth page is open on the Create account tab | the page renders | the Create account button background colour is #2563EB instead of black |
+| AC-067 | the Sign in or Create account button is rendered | the pointer is over the button | the button background colour changes to #1D4ED8 and reverts to #2563EB when the pointer leaves |
 
 ## EPIC-002: Public user profiles
 

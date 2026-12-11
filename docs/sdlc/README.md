@@ -21,7 +21,7 @@ Features:
 <!-- sdlc:auto:start contents -->
 | Document | State |
 |---|---|
-| [Requirements](requirements/README.md) | v2 approved |
+| [Requirements](requirements/README.md) | v3 approved |
 | [Architecture](architecture/README.md) | 21 entries |
 | [Planning](planning/README.md) | 14 entries |
 | [Development](development/README.md) | 0 entries |
@@ -39,6 +39,6 @@ Features:
 | [Deployment guide](deployment/deployment-guide.md) | deployed |
 | [Runbook](deployment/runbook.md) | deployed |
 | [Release notes](deployment/release-notes.md) | 7 releases |
-| [Traceability matrix](traceability-matrix.md) | 26 requirements |
+| [Traceability matrix](traceability-matrix.md) | 27 requirements |
 | [Changelog](CHANGELOG.md) | 1 version |
 <!-- sdlc:auto:end contents -->
