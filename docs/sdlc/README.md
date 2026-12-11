@@ -38,7 +38,7 @@ Features:
 | [Tests](testing/test-cases.md) | 0 tests |
 | [Deployment guide](deployment/deployment-guide.md) | deployed |
 | [Runbook](deployment/runbook.md) | deployed |
-| [Release notes](deployment/release-notes.md) | 2 releases |
+| [Release notes](deployment/release-notes.md) | 3 releases |
 | [Traceability matrix](traceability-matrix.md) | 26 requirements |
 | [Changelog](CHANGELOG.md) | 1 version |
 <!-- sdlc:auto:end contents -->
