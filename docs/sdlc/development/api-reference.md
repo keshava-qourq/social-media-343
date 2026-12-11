@@ -14,33 +14,33 @@
 | POST | /auth/signup | signup | `backend/app/routers/signup.py:26` | — |
 | GET | /auth/verify | verify_email | `backend/app/routers/auth.py:25` | — |
 | POST | /auth/verify/resend | resend_verification | `backend/app/routers/auth.py:40` | — |
-| GET | /health | health | `backend/app/main.py:98` | Liveness probe, and the only route here that is not a stub. |
+| GET | /feed | get_feed | `backend/app/routers/feed.py:24` | — |
+| GET | /health | health | `backend/app/main.py:112` | Liveness probe, and the only route here that is not a stub. |
 | DELETE | /me | delete_account | `backend/app/routers/account.py:23` | — |
 | PUT | /me/avatar | update_avatar | `backend/app/routers/profile.py:42` | — |
 | PATCH | /me/profile | update_profile | `backend/app/routers/profile.py:28` | — |
-| GET | /users/{username} | get_public_profile_route | `backend/app/routers/users.py:28` | — |
+| POST | /photos | upload_photo | `backend/app/routers/photos.py:46` | — |
+| DELETE | /photos/{id} | delete_photo | `backend/app/routers/photos.py:98` | — |
+| GET | /photos/{id} | get_photo | `backend/app/routers/photos.py:79` | — |
+| GET | /users/{username} | get_public_profile_route | `backend/app/routers/users.py:37` | — |
 | DELETE | /users/{username}/follow | unfollow_user | `backend/app/routers/follows.py:40` | — |
 | POST | /users/{username}/follow | follow_user | `backend/app/routers/follows.py:26` | — |
-| GET | /users/{username}/photos | get_user_photos | `backend/app/routers/users.py:46` | — |
+| GET | /users/{username}/photos | get_user_photos | `backend/app/routers/users.py:55` | — |
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
 **Designed but missing:**
 
 - DELETE /comments/{id}
-- DELETE /photos/{id}
 - DELETE /photos/{id}/likes
 - GET /admin/moderation/queue
 - GET /explore
-- GET /feed
 - GET /me
 - GET /notifications
-- GET /photos/{id}
 - GET /photos/{id}/comments
 - GET /search/users
 - POST /admin/moderation/{target_type}/{target_id}/remove
 - POST /admin/users/{id}/ban
-- POST /photos
 - POST /photos/{id}/comments
 - POST /photos/{id}/likes
 - POST /reports
@@ -52,5 +52,5 @@
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
-Generated from commit `77e9076`
+Generated from commit `cc02a89`
 <!-- sdlc:auto:end source -->
