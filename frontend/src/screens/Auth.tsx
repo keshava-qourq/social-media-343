@@ -41,7 +41,7 @@ const CSS = `
 .gl-in:hover { box-shadow: var(--gl-ring-strong); }
 .gl-in:focus { box-shadow: 0 0 0 1px var(--gl-accent) inset, 0 0 0 3px rgba(125,114,96,.22); outline: none; }
 .gl-primary { transition: background-color 200ms cubic-bezier(.2,.8,.2,1), transform 200ms cubic-bezier(.2,.8,.2,1); }
-.gl-primary:hover:not(:disabled) { background-color: var(--gl-neutral) !important; }
+.gl-primary:hover:not(:disabled) { background-color: var(--gl-primary-hover) !important; }
 .gl-primary:active:not(:disabled) { transform: translateY(1px); }
 .gl-primary:disabled { opacity: .55; cursor: not-allowed; }
 .gl-quiet { transition: color 200ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms cubic-bezier(.2,.8,.2,1); }
@@ -135,7 +135,7 @@ const primaryStyle = {
   fontSize: "13px",
   fontWeight: 600,
   borderRadius: "8px",
-  backgroundColor: brand.primaryColor,
+  backgroundColor: "#2563EB",
   color: brand.backgroundColor,
   border: "none",
 };
@@ -253,6 +253,7 @@ export default function Screen() {
     "--gl-accent": brand.accentColor,
     "--gl-bg": brand.backgroundColor,
     "--gl-neutral": brand.neutralColor,
+    "--gl-primary-hover": "#1D4ED8",
     "--gl-ring": "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset",
     "--gl-ring-strong": "rgba(28, 24, 18, 0.28) 0px 0px 0px 1px inset",
     fontFamily: brand.fontBody,
