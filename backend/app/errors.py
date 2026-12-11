@@ -16,3 +16,11 @@ AGE_NOT_CONFIRMED = (
     status.HTTP_422_UNPROCESSABLE_ENTITY,
     "You must confirm you are at least 13 years old to sign up.",
 )
+INVALID_VERIFICATION_TOKEN = (
+    status.HTTP_400_BAD_REQUEST,
+    "This verification link is invalid.",
+)
+VERIFICATION_LINK_EXPIRED = (
+    status.HTTP_410_GONE,
+    "This verification link is no longer valid. Request a new one.",
+)

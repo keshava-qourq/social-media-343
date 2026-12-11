@@ -1,6 +1,7 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
+import { useLocation } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -53,18 +54,26 @@ const CSS = `
 
 export default function Screen() {
   const navigate = useNavigate();
-  const [mode, setMode] = React.useState("signin");
+  const location = useLocation();
+  // The verification link lands here as /auth?token=... . A token in the URL means the
+  // screen's first job, before anything else renders, is to consume it against the API.
+  const verifyToken = React.useMemo(
+    () => new URLSearchParams(location.search).get("token"),
+    // Read once, at mount: a token already consumed should not re-trigger a second
+    // call if the URL is otherwise unchanged while the screen is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [mode, setMode] = React.useState(verifyToken ? "checking" : "signin");
   const [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState({});
   const [formError, setFormError] = React.useState("");
   const [signin, setSignin] = React.useState({ email: ACCOUNT.email, password: "" });
   const [signup, setSignup] = React.useState({ username: "", email: "", password: "", age: false });
   const [forgotEmail, setForgotEmail] = React.useState("");
+  const [resendEmail, setResendEmail] = React.useState("");
   const [newPass, setNewPass] = React.useState({ password: "", confirm: "" });
-  const [notice, setNotice] = React.useState({
-    kind: "link-expired",
-    email: "mirjam.hald@posteo.de",
-  });
+  const [notice, setNotice] = React.useState(null);
   const [resends, setResends] = React.useState(0);
   const [pending, setPending] = React.useState("");
   const timer = React.useRef(null);
@@ -79,6 +88,42 @@ export default function Screen() {
     }
     if (headingRef.current) headingRef.current.focus();
   }, [mode]);
+
+  // AC-004 / AC-005: a link opened while it is still valid marks the email verified;
+  // one that has expired or was already used is reported as no longer valid, with a
+  // way to ask for a fresh one.
+  React.useEffect(() => {
+    if (!verifyToken) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/auth/verify", {
+          params: { query: { token: verifyToken } },
+        });
+        if (cancelled) return;
+        if (response.status === 200) {
+          setPending(data?.email ?? "");
+          setNotice(null);
+          setMode("verified");
+        } else if (response.status === 410) {
+          setNotice({ kind: "link-expired", email: "" });
+          setMode("signin");
+        } else {
+          setNotice({ kind: "link-invalid", email: "" });
+          setMode("signin");
+        }
+      } catch {
+        if (!cancelled) {
+          setNotice({ kind: "link-invalid", email: "" });
+          setMode("signin");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const vars = {
     "--gl-fg": brand.primaryColor,
@@ -243,6 +288,37 @@ export default function Screen() {
     else setFormError("");
   };
 
+  const submitResendVerification = async (e) => {
+    e.preventDefault();
+    if (!isEmail(resendEmail)) {
+      setErrors({ resend: "Enter the email address on your account." });
+      return;
+    }
+    setErrors({});
+    setFormError("");
+    setBusy(true);
+    try {
+      const { response } = await api.POST("/auth/verify/resend", {
+        body: { email: resendEmail.trim() },
+      });
+      if (response.status === 200) {
+        setNotice({ kind: "sent", email: resendEmail.trim() });
+        setResendEmail("");
+        go("signin");
+      } else {
+        setErrors({
+          resend: "We couldn't send a new link for that address. Check it and try again.",
+        });
+      }
+    } catch {
+      setErrors({
+        resend: "We couldn't send a new link for that address. Check it and try again.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const Field = ({ id, label, hint, error, children }) => (
     <div style={{ display: "grid", gap: "6px" }}>
       <Lbl htmlFor={id} className="text-[12px] font-semibold" style={{ color: brand.primaryColor }}>
@@ -274,13 +350,22 @@ export default function Screen() {
       text: "That verification link has expired or was already used. Links are good for 24 hours.",
       action: {
         label: "Send a new link",
-        on: () => setNotice({ kind: "sent", email: notice.email }),
+        on: () => go("resend-verification"),
+      },
+    },
+    "link-invalid": {
+      Icon: AlertIcon,
+      word: "Link not valid",
+      text: "That verification link isn't valid. Request a new one below.",
+      action: {
+        label: "Send a new link",
+        on: () => go("resend-verification"),
       },
     },
     sent: {
       Icon: OkIcon,
       word: "Sent",
-      text: "A new verification link is on its way to " + (notice.email || "") + ".",
+      text: "A new verification link is on its way to " + (notice?.email || "") + ".",
     },
     "reset-done": {
       Icon: OkIcon,
@@ -342,6 +427,11 @@ export default function Screen() {
     reset: ["Choose a new password", "Signing in again everywhere else happens automatically."],
     "check-email": ["Confirm your email", "One link, then your profile is live."],
     verified: ["Email confirmed", "Your account is ready to use."],
+    checking: ["Confirming your email", "This only takes a moment."],
+    "resend-verification": [
+      "Get a new verification link",
+      "We'll email a link that works once, for 24 hours.",
+    ],
   };
   const [title, sub] = titles[mode];
 
@@ -759,6 +849,41 @@ export default function Screen() {
                       Go to sign in
                     </Btn>
                   </div>
+                )}
+
+                {mode === "checking" && (
+                  <p
+                    className="gl-enter text-[13px] leading-[1.6]"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    Confirming your email…
+                  </p>
+                )}
+
+                {mode === "resend-verification" && (
+                  <form onSubmit={submitResendVerification} noValidate className="space-y-[14px]">
+                    <Field
+                      id="resend-email"
+                      label="Email address"
+                      hint="The address you signed up with."
+                      error={errors.resend}
+                    >
+                      <Inp
+                        id="resend-email"
+                        type="email"
+                        autoComplete="email"
+                        className="gl-in gl-focus"
+                        style={inputStyle}
+                        value={resendEmail}
+                        aria-invalid={errors.resend ? "true" : undefined}
+                        aria-describedby={errors.resend ? "resend-email-error" : undefined}
+                        onChange={(e) => setResendEmail(e.target.value)}
+                      />
+                    </Field>
+                    <SubmitButton label="Send verification link" loading="Sending..." />
+                    {backRow("Back to sign in", "signin")}
+                  </form>
                 )}
 
                 {mode === "forgot" && (

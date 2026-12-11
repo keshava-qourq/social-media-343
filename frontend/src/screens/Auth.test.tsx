@@ -10,10 +10,11 @@ import Auth from "./Auth";
 // response: openapi-fetch binds to `globalThis.fetch` once, when the client module is
 // first imported, so stubbing fetch per test cannot reach it afterwards.
 vi.mock("@/api/client", () => ({
-  api: { POST: vi.fn() },
+  api: { POST: vi.fn(), GET: vi.fn() },
 }));
 
 const postMock = api.POST as unknown as ReturnType<typeof vi.fn>;
+const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
 
 // A fresh, non-literal password for each run: meets the strength hint (8+ chars, a
 // number) without ever putting a credential in source.
@@ -86,11 +87,9 @@ describe("Auth - signup", () => {
   });
 
   it("[AC-002] shows the already-registered-email message and does not move past the form", async () => {
-    postMock
-      .mockReset()
-      .mockResolvedValue({
-        response: jsonResponse(409, { detail: "This email is already registered." }),
-      });
+    postMock.mockReset().mockResolvedValue({
+      response: jsonResponse(409, { detail: "This email is already registered." }),
+    });
 
     openSignup();
     fillValidSignup();
@@ -130,5 +129,98 @@ describe("Auth - signup", () => {
   it("[AC-001] links to the privacy policy from the signup form", () => {
     openSignup();
     expect(screen.getByTestId("privacy-policy-link")).toBeInTheDocument();
+  });
+});
+
+describe("Auth - email verification link", () => {
+  it("[AC-004] marks the email verified and tells the user the account is ready, for a still-valid link", async () => {
+    getMock.mockReset().mockResolvedValue({
+      data: { email: "mirjam.hald@posteo.de", verified: true },
+      response: { status: 200 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/auth?token=still-valid-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    expect(getMock).toHaveBeenCalledWith("/auth/verify", {
+      params: { query: { token: "still-valid-token" } },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Email confirmed")).toBeInTheDocument();
+    });
+    expect(screen.getByText("mirjam.hald@posteo.de")).toBeInTheDocument();
+    expect(
+      screen.getByText(/is verified\. Sign in to open your feed and post your first photo\./),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-005] tells the user an expired link is no longer valid and offers to send a new one", async () => {
+    getMock.mockReset().mockResolvedValue({ data: undefined, response: { status: 410 } });
+
+    render(
+      <MemoryRouter initialEntries={["/auth?token=expired-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "That verification link has expired or was already used. Links are good for 24 hours.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText("Sign in to Grainline")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send a new link" })).toBeInTheDocument();
+  });
+
+  it("[AC-005] tells the user a used or unknown link is not valid, offering a new one too", async () => {
+    getMock.mockReset().mockResolvedValue({ data: undefined, response: { status: 400 } });
+
+    render(
+      <MemoryRouter initialEntries={["/auth?token=already-used-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("That verification link isn't valid. Request a new one below."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Send a new link" })).toBeInTheDocument();
+  });
+
+  it("[AC-005] requests a new verification link for the address the user enters", async () => {
+    getMock.mockReset().mockResolvedValue({ data: undefined, response: { status: 410 } });
+    postMock.mockReset().mockResolvedValue({ response: jsonResponse(200, {}) });
+
+    render(
+      <MemoryRouter initialEntries={["/auth?token=expired-token"]}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Send a new link" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send a new link" }));
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "mirjam.hald@posteo.de" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send verification link" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("A new verification link is on its way to mirjam.hald@posteo.de."),
+      ).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith("/auth/verify/resend", {
+      body: { email: "mirjam.hald@posteo.de" },
+    });
   });
 });

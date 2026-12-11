@@ -14,17 +14,21 @@ email token, and sends the verification email.
 import os
 import re
 import secrets
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.auth import find_user, find_user_by_username, hash_password
 from app.errors import (
     AGE_NOT_CONFIRMED,
     EMAIL_ALREADY_REGISTERED,
+    INVALID_VERIFICATION_TOKEN,
     PASSWORD_TOO_WEAK,
     USERNAME_ALREADY_TAKEN,
+    VERIFICATION_LINK_EXPIRED,
 )
 from app.models import EmailToken, User
 from app.schemas import SignupRequest
@@ -34,6 +38,9 @@ SERVICES = {
 }
 
 USER_ROLE = "user"
+VERIFICATION_PURPOSE = "email_verification"
+# How long a verification link stays valid before NFR-004 requires it to be refused.
+VERIFICATION_TOKEN_LIFETIME = timedelta(hours=24)
 
 # At least 8 characters, with at least one lowercase letter, one uppercase letter, one
 # digit and one character that is none of those (the "special character" the signup
@@ -97,15 +104,96 @@ def signup_user(session: Session, body: SignupRequest) -> User:
         password_hash=hash_password(body.password),
         role=USER_ROLE,
         age_confirmed=True,
+        email_verified=False,
     )
     session.add(user)
     session.flush()
 
-    token = secrets.token_urlsafe(32)
-    session.add(
-        EmailToken(id=str(uuid4()), user_id=user.id, token=token, purpose="email_verification")
-    )
-    session.flush()
-
+    token = _issue_verification_token(session, user)
     send_verification_email(user.email, token)
     return user
+
+
+def _issue_verification_token(session: Session, user: User) -> str:
+    """A fresh single-use verification token for `user`.
+
+    Any verification token still outstanding for this user is marked consumed first, so
+    at most one verification link is ever valid at a time (NFR-004).
+    """
+    session.execute(
+        update(EmailToken)
+        .where(
+            EmailToken.user_id == user.id,
+            EmailToken.purpose == VERIFICATION_PURPOSE,
+            EmailToken.consumed_at.is_(None),
+        )
+        .values(consumed_at=datetime.now(UTC))
+    )
+    token = secrets.token_urlsafe(32)
+    session.add(
+        EmailToken(
+            id=str(uuid4()),
+            user_id=user.id,
+            token=token,
+            purpose=VERIFICATION_PURPOSE,
+            expires_at=datetime.now(UTC) + VERIFICATION_TOKEN_LIFETIME,
+        )
+    )
+    session.flush()
+    return token
+
+
+def _aware(moment: datetime | None) -> datetime | None:
+    """`moment` with a timezone, so it compares to `datetime.now(UTC)` whatever the
+    database driver returned (SQLite hands back naive datetimes)."""
+    if moment is not None and moment.tzinfo is None:
+        return moment.replace(tzinfo=UTC)
+    return moment
+
+
+def verify_email_token(session: Session, token: str | None) -> User:
+    """Consume `token`, or raise the error code it violates.
+
+    Behind GET /auth/verify (AC-004, AC-005): a missing or unknown token is invalid; a
+    token that has expired or was already consumed is reported as no-longer-valid so the
+    caller can request a new one.
+    """
+    if not token:
+        raise HTTPException(*INVALID_VERIFICATION_TOKEN)
+
+    record = session.scalars(
+        select(EmailToken).where(
+            EmailToken.token == token, EmailToken.purpose == VERIFICATION_PURPOSE
+        )
+    ).first()
+    if record is None:
+        raise HTTPException(*INVALID_VERIFICATION_TOKEN)
+
+    now = datetime.now(UTC)
+    if record.consumed_at is not None or (
+        _aware(record.expires_at) is not None and _aware(record.expires_at) < now
+    ):
+        raise HTTPException(*VERIFICATION_LINK_EXPIRED)
+
+    user = session.get(User, record.user_id)
+    if user is None:
+        raise HTTPException(*INVALID_VERIFICATION_TOKEN)
+
+    user.email_verified = True
+    record.consumed_at = now
+    session.flush()
+    return user
+
+
+def resend_verification_email(session: Session, email: str) -> None:
+    """Issue and send a fresh verification token for `email`, behind POST /auth/verify/resend.
+
+    Silently does nothing for an email with no account, or one already verified: the
+    endpoint's shape never reveals which, so it cannot be used to probe who has signed up.
+    """
+    user = find_user(session, email.strip().lower())
+    if user is None or user.email_verified:
+        return
+
+    token = _issue_verification_token(session, user)
+    send_verification_email(user.email, token)

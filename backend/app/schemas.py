@@ -44,3 +44,16 @@ class SignupResponse(ApiModel):
     email: str
     username: str
     verification_email_sent: bool = True
+
+
+class VerifyEmailResponse(ApiModel):
+    email: str
+    verified: bool = True
+
+
+class ResendVerificationRequest(ApiModel):
+    email: str
+
+
+class ResendVerificationResponse(ApiModel):
+    verification_email_sent: bool = True
