@@ -3,6 +3,15 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 09199c621248 — 2026-12-11
+
+**Commit:** `09199c6`
+
+**Delivered:**
+- US-010: Server-side image processing into display and thumbnail versions
+- US-015: Like and unlike a photo once per user
+- US-016: Comment on a photo
+
 ## cc02a890a3d3 — 2026-12-11
 
 **Commit:** `cc02a89`
