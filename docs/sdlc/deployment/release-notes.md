@@ -3,6 +3,13 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 5c107e3d8af0 — 2026-12-11
+
+**Commit:** `5c107e3`
+
+**Delivered:**
+- US-027: Update primary button colour on the auth page
+
 ## ad895e7b7d97 — 2026-12-11
 
 **Commit:** `ad895e7`
