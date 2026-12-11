@@ -10,37 +10,56 @@ storage and enqueuing the resize job belong to app/services.py; this route stays
 until that service exists.
 """
 
-from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.api_model import ApiModel
-from app.auth import current_user
+from app.auth import current_user, find_active_session
 from app.database import get_db
 from app.errors import CAPTION_TOO_LONG, INVALID_PHOTO_FILE, PHOTO_NOT_FOUND, PHOTO_NOT_OWNED
 from app.models import User
-from app.schemas import DeletePhotoResponse, PhotoUploadResponse
+from app.schemas import (
+    DeletePhotoResponse,
+    LikeResponse,
+    PhotoDetailResponse,
+    PhotoUploadResponse,
+    UnlikeResponse,
+)
 from app.services import delete_photo as delete_photo_service
 from app.services import get_photo as get_photo_service
-from app.services import mark_photo_ready as mark_photo_ready_service
+from app.services import like_photo as like_photo_service
+from app.services import photo_comment_count, photo_like_count, viewer_has_liked
+from app.services import unlike_photo as unlike_photo_service
 from app.services import upload_photo as upload_photo_service
 
 router = APIRouter(tags=["Photos"])
 
+# GET /photos/{id} shows a photo's detail (including whether the caller has liked it)
+# to a signed-in viewer, but per AC-034's step 2 (TC-120) an unauthenticated caller can
+# still read the photo and its like count: they simply never show as having liked it.
+# A required `current_user` would 401 that read, so this route uses an optional bearer
+# check instead, built from the same session lookup `current_user` (app/auth.py) uses,
+# rather than duplicating its logic.
+_optional_bearer = HTTPBearer(auto_error=False)
 
-class PhotoDetailResponse(ApiModel):
-    """What GET /photos/{id} returns: enough of a photo's own fields for a caller to
-    confirm it exists, read its caption, and know whether it has finished processing
-    (AC-020, AC-025, AC-026). Not part of the committed API spec yet (see this router's
-    module docstring and the test file's docstring for GET /photos/{id})."""
 
-    id: str
-    caption: str
-    status: str
-    thumbnail_url: str | None = None
-    created_at: datetime
+def optional_viewer(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_optional_bearer)],
+    session: Annotated[Session, Depends(get_db)],
+) -> User | None:
+    """The signed-in caller, or None for an unauthenticated or invalid request: unlike
+    `current_user`, never raises 401."""
+    if credentials is None:
+        return None
+    record = find_active_session(session, credentials.credentials)
+    if record is None:
+        return None
+    user = session.get(User, record.user_id)
+    if user is None or user.is_banned:
+        return None
+    return user
 
 
 @router.post(
@@ -67,13 +86,13 @@ async def upload_photo(
         caption=caption,
     )
     # The response reports the photo as queued for processing (AC-020), exactly what
-    # the new row's status was the moment it was created; the (synchronous, in this
-    # sandbox) resize job is then run immediately after, so every later read already
-    # finds it ready.
-    queued_status = new_photo.status
-    mark_photo_ready_service(session, new_photo)
+    # the new row's status is the moment it is created; the resize job that generates
+    # its display and thumbnail versions (AC-023) is dispatched lazily, by the next
+    # read that is due for it (app/services.py `_tick_pending_processing`), so a read
+    # made right away still finds it processing (AC-024), while one made a little later
+    # finds it ready, or failed when the file could not be decoded as an image.
     session.commit()
-    return PhotoUploadResponse(id=new_photo.id, status=queued_status)
+    return PhotoUploadResponse(id=new_photo.id, status=new_photo.status)
 
 
 @router.get(
@@ -82,15 +101,26 @@ async def upload_photo(
 )
 def get_photo(
     id: str,
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User | None, Depends(optional_viewer)],
     session: Annotated[Session, Depends(get_db)],
 ) -> PhotoDetailResponse:
     found = get_photo_service(session, id)
+    # display_url and thumbnail_url come straight from the resize job (US-010,
+    # app/services.py process_photo_image), null until processing finishes or if it
+    # failed (AC-024).
     return PhotoDetailResponse(
         id=found.id,
         caption=found.caption,
         status=found.status,
+        display_url=found.display_url,
         thumbnail_url=found.thumbnail_url,
+        like_count=photo_like_count(session, found.id),
+        comment_count=photo_comment_count(session, found.id),
+        viewer_has_liked=(
+            viewer_has_liked(session, photo_id=found.id, user_id=user.id)
+            if user is not None
+            else False
+        ),
         created_at=found.created_at,
     )
 
@@ -110,3 +140,39 @@ def delete_photo(
     delete_photo_service(session, user, id)
     session.commit()
     return DeletePhotoResponse(id=id, deleted=True)
+
+
+@router.post(
+    "/photos/{id}/likes",
+    responses={PHOTO_NOT_FOUND[0]: {"description": PHOTO_NOT_FOUND[1]}},
+)
+def like_photo(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> LikeResponse:
+    photo = like_photo_service(session, user, id)
+    session.commit()
+    return LikeResponse(
+        id=photo.id,
+        like_count=photo_like_count(session, photo.id),
+        viewer_has_liked=True,
+    )
+
+
+@router.delete(
+    "/photos/{id}/likes",
+    responses={PHOTO_NOT_FOUND[0]: {"description": PHOTO_NOT_FOUND[1]}},
+)
+def unlike_photo(
+    id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> UnlikeResponse:
+    photo = unlike_photo_service(session, user, id)
+    session.commit()
+    return UnlikeResponse(
+        id=photo.id,
+        like_count=photo_like_count(session, photo.id),
+        viewer_has_liked=False,
+    )

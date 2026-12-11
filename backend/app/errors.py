@@ -80,3 +80,20 @@ PHOTO_NOT_OWNED = (
     status.HTTP_403_FORBIDDEN,
     "You can only delete your own photos.",
 )
+COMMENT_MAX_LENGTH = 2200
+COMMENT_TOO_LONG = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    f"Comment must be {COMMENT_MAX_LENGTH} characters or fewer.",
+)
+COMMENT_EMPTY = (
+    status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "Comment cannot be empty.",
+)
+COMMENT_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "No such comment.",
+)
+COMMENT_NOT_OWNED = (
+    status.HTTP_403_FORBIDDEN,
+    "You can only delete your own comment, or a comment on your own photo.",
+)

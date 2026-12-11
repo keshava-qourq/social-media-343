@@ -55,6 +55,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/photos/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Comments */
+        get: operations["list_comments_photos__id__comments_get"];
+        put?: never;
+        /** Add Comment */
+        post: operations["add_comment_photos__id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Comment */
+        delete: operations["delete_comment_comments__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/verify": {
         parameters: {
             query?: never;
@@ -191,11 +226,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Get Photo */
+        get: operations["get_photo_photos__id__get"];
         put?: never;
         post?: never;
         /** Delete Photo */
         delete: operations["delete_photo_photos__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/photos/{id}/likes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Like Photo */
+        post: operations["like_photo_photos__id__likes_post"];
+        /** Unlike Photo */
+        delete: operations["unlike_photo_photos__id__likes_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -370,6 +424,17 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AddCommentRequest
+         * @description What POST /photos/{id}/comments accepts: the caller's plain-text comment
+         *     (AC-037). A comment longer than the allowed length, or an empty one, is rejected
+         *     with COMMENT_TOO_LONG or COMMENT_EMPTY (AC-038) rather than enforced here, so the
+         *     error response can state the length rule.
+         */
+        AddCommentRequest: {
+            /** Comment */
+            comment: string;
+        };
+        /**
          * AvatarUploadResponse
          * @description What PUT /me/avatar returns once the uploaded JPG/PNG avatar is saved (AC-018).
          */
@@ -414,6 +479,35 @@ export interface components {
             /** Caption */
             caption: string;
         };
+        /**
+         * CommentListResponse
+         * @description What GET /photos/{id}/comments returns: the photo's comments in a flat,
+         *     non-threaded list (AC-037).
+         */
+        CommentListResponse: {
+            /** Comments */
+            comments: components["schemas"]["CommentResponse"][];
+        };
+        /**
+         * CommentResponse
+         * @description One comment on a photo, as it appears in the flat (non-threaded) list on that
+         *     photo, attributed to its author (AC-037).
+         */
+        CommentResponse: {
+            /** Id */
+            id: string;
+            /** Photoid */
+            photoId: string;
+            /** Comment */
+            comment: string;
+            /** Authorusername */
+            authorUsername: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Id */
@@ -433,6 +527,20 @@ export interface components {
          *     removed or anonymised and the caller's sessions are revoked (AC-014).
          */
         DeleteAccountResponse: {
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+        };
+        /**
+         * DeleteCommentResponse
+         * @description What DELETE /comments/{id} returns once the comment is removed from the list
+         *     (AC-039).
+         */
+        DeleteCommentResponse: {
+            /** Id */
+            id: string;
             /**
              * Deleted
              * @default true
@@ -528,6 +636,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * LikeResponse
+         * @description What POST /photos/{id}/likes returns once the caller's like is recorded (AC-034).
+         *     Liking an already-liked photo is a no-op (AC-035): the response still reflects the
+         *     current, unchanged like count and `viewer_has_liked` true.
+         */
+        LikeResponse: {
+            /** Id */
+            id: string;
+            /** Likecount */
+            likeCount: number;
+            /**
+             * Viewerhasliked
+             * @default true
+             */
+            viewerHasLiked: boolean;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -550,6 +675,36 @@ export interface components {
              * @default true
              */
             revoked: boolean;
+        };
+        /**
+         * PhotoDetailResponse
+         * @description What GET /photos/{id} returns: the photo detail view (AC-024). Shows the
+         *     display-sized version (not the thumbnail) once processing has produced one
+         *     (AC-023); while the photo is still processing, or if processing failed,
+         *     `display_url` and `thumbnail_url` are both null.
+         */
+        PhotoDetailResponse: {
+            /** Id */
+            id: string;
+            /** Caption */
+            caption: string;
+            /** Status */
+            status: string;
+            /** Displayurl */
+            displayUrl?: string | null;
+            /** Thumbnailurl */
+            thumbnailUrl?: string | null;
+            /** Likecount */
+            likeCount: number;
+            /** Commentcount */
+            commentCount: number;
+            /** Viewerhasliked */
+            viewerHasLiked: boolean;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /**
          * PhotoGridResponse
@@ -694,6 +849,23 @@ export interface components {
             following: boolean;
         };
         /**
+         * UnlikeResponse
+         * @description What DELETE /photos/{id}/likes returns once the caller's like (if any) is removed
+         *     (AC-036). Removing a like that was never given is a no-op: the response still
+         *     reflects the current, unchanged like count and `viewer_has_liked` false.
+         */
+        UnlikeResponse: {
+            /** Id */
+            id: string;
+            /** Likecount */
+            likeCount: number;
+            /**
+             * Viewerhasliked
+             * @default false
+             */
+            viewerHasLiked: boolean;
+        };
+        /**
          * UpdateProfileRequest
          * @description What PATCH /me/profile accepts: the caller's new bio (AC-018). A bio longer than
          *     the allowed length is rejected with BIO_TOO_LONG (AC-019) rather than enforced here,
@@ -822,6 +994,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+        };
+    };
+    list_comments_photos__id__comments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentListResponse"];
+                };
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_comment_photos__id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentResponse"];
+                };
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Comment cannot be empty. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_comment_comments__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteCommentResponse"];
+                };
+            };
+            /** @description You can only delete your own comment, or a comment on your own photo. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such comment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1139,6 +1434,44 @@ export interface operations {
             };
         };
     };
+    get_photo_photos__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoDetailResponse"];
+                };
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_photo_photos__id__delete: {
         parameters: {
             query?: never;
@@ -1165,6 +1498,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    like_photo_photos__id__likes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeResponse"];
+                };
+            };
+            /** @description No such photo. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlike_photo_photos__id__likes_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlikeResponse"];
+                };
             };
             /** @description No such photo. */
             404: {

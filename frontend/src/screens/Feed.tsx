@@ -9,7 +9,7 @@ import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
 const { Button, Avatar, Empty } = UI;
-const { AlertCircle } = Icons;
+const { AlertCircle, Plus, CheckCircle } = Icons;
 
 const RING = "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset";
 
@@ -40,6 +40,39 @@ export default function Screen() {
   const [nextCursor, setNextCursor] = React.useState(null);
   const [emptyMessage, setEmptyMessage] = React.useState("");
   const [moreState, setMoreState] = React.useState("idle"); // idle | loading | error | done
+  // AC-034/AC-035/AC-036: like state per photo, kept locally and driven by the server's
+  // response to POST/DELETE /feed photos.{id}/likes. The feed does not send whether the
+  // viewer already liked a photo, so each card starts out not liked until the viewer acts.
+  const [likeState, setLikeState] = React.useState({});
+
+  const likeInfoFor = (p) => likeState[p.id] ?? { count: p.likeCount, liked: false };
+
+  // AC-034: liking an unliked photo calls POST /photos/{id}/likes, increasing the count
+  // and marking it liked by the viewer. AC-035: liking it again is a no-op, counted only
+  // once. AC-036: removing a like calls DELETE /photos/{id}/likes, decreasing the count
+  // and clearing the liked state. A failed call restores what was shown before the click.
+  const toggleLike = async (p) => {
+    const before = likeInfoFor(p);
+    setLikeState((m) => ({
+      ...m,
+      [p.id]: { count: before.liked ? before.count - 1 : before.count + 1, liked: !before.liked },
+    }));
+    try {
+      const { data, response } = before.liked
+        ? await api.DELETE("/photos/{id}/likes", { params: { path: { id: p.id } } })
+        : await api.POST("/photos/{id}/likes", { params: { path: { id: p.id } } });
+      if (response.status === 200 && data) {
+        setLikeState((m) => ({
+          ...m,
+          [p.id]: { count: data.likeCount, liked: data.viewerHasLiked },
+        }));
+      } else {
+        setLikeState((m) => ({ ...m, [p.id]: before }));
+      }
+    } catch {
+      setLikeState((m) => ({ ...m, [p.id]: before }));
+    }
+  };
 
   const loadFeed = async (cursor) => {
     try {
@@ -234,8 +267,36 @@ export default function Screen() {
                       className="flex items-center gap-3 px-3 py-2.5 text-[12px]"
                       style={{ color: muted }}
                     >
+                      <Button
+                        aria-pressed={likeInfoFor(p).liked}
+                        onClick={() => toggleLike(p)}
+                        className="text-[12px]"
+                        style={
+                          likeInfoFor(p).liked
+                            ? {
+                                backgroundColor: acc,
+                                color: brand.backgroundColor,
+                                borderRadius: "50px",
+                                minHeight: "36px",
+                              }
+                            : {
+                                backgroundColor: "transparent",
+                                color: fg,
+                                boxShadow: RING,
+                                borderRadius: "50px",
+                                minHeight: "36px",
+                              }
+                        }
+                      >
+                        {likeInfoFor(p).liked ? (
+                          <CheckCircle size={13} aria-hidden="true" />
+                        ) : (
+                          <Plus size={13} aria-hidden="true" />
+                        )}
+                        {likeInfoFor(p).liked ? "Liked" : "Like"}
+                      </Button>
                       <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                        {p.likeCount} {p.likeCount === 1 ? "like" : "likes"}
+                        {likeInfoFor(p).count} {likeInfoFor(p).count === 1 ? "like" : "likes"}
                       </span>
                       <span style={{ fontVariantNumeric: "tabular-nums" }}>
                         {p.commentCount} {p.commentCount === 1 ? "comment" : "comments"}

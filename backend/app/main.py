@@ -19,6 +19,7 @@ from app import auth
 from app.database import DATABASE_URL, engine
 from app.routers import (
     account,
+    comments,
     feed,
     follows,
     password_reset,
@@ -97,6 +98,7 @@ app.add_middleware(
 )
 app.include_router(account.router)
 app.include_router(auth.router)
+app.include_router(comments.router)
 app.include_router(auth_verification.router)
 app.include_router(feed.router)
 app.include_router(follows.router)

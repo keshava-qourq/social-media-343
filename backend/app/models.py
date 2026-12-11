@@ -68,6 +68,7 @@ class Photo(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     thumbnail_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    display_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     caption: Mapped[str] = mapped_column(String(2200), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ready")
     created_at: Mapped[datetime] = mapped_column(

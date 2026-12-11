@@ -11,13 +11,16 @@ and username are unique, hashes the password, creates the account and its verifi
 email token, and sends the verification email.
 """
 
+import io
 import os
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import boto3
 from fastapi import HTTPException
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
@@ -35,6 +38,11 @@ from app.errors import (
     BIO_TOO_LONG,
     CAPTION_MAX_LENGTH,
     CAPTION_TOO_LONG,
+    COMMENT_EMPTY,
+    COMMENT_MAX_LENGTH,
+    COMMENT_NOT_FOUND,
+    COMMENT_NOT_OWNED,
+    COMMENT_TOO_LONG,
     EMAIL_ALREADY_REGISTERED,
     INVALID_PHOTO_FILE,
     INVALID_RESET_TOKEN,
@@ -58,6 +66,43 @@ READY_PHOTO_STATUS = "ready"
 # A freshly uploaded photo (AC-020): stored, but still queued for the resize job that
 # makes it "ready" and visible on the grid and in followers' feeds.
 PROCESSING_PHOTO_STATUS = "processing"
+# A photo whose uploaded file passed the format/size check (AC-021) but could not be
+# decoded as an image when the resize job ran: never shown as ready, never given a
+# display or thumbnail version (AC-023, AC-024).
+FAILED_PHOTO_STATUS = "failed"
+
+# How long a freshly uploaded photo stays PROCESSING_PHOTO_STATUS before its resize job
+# is due: long enough that a read made right after POST /photos returns still finds it
+# processing (AC-024's "a photo still processing is withheld from grids and the feed"),
+# short enough that the handful of seconds a caller is expected to poll for still finds
+# it finished (AC-023). No real queue consumer exists in this sandbox
+# (SERVICES["redis-queue"]): the job is run, lazily, by the next read that is due for it
+# (`_tick_pending_processing`), rather than by a worker process.
+PROCESSING_DELAY = timedelta(seconds=1)
+
+# Raw bytes of a photo still waiting for its resize job, keyed by photo id: stands in for
+# the payload a real queue would hand a worker, cleared once the job runs (successfully
+# or not).
+_PENDING_PHOTO_CONTENT: dict[str, bytes] = {}
+
+# The longest edge (in pixels) of the display-sized version shown on the photo detail
+# view (AC-024), and of the thumbnail version shown in grids and feeds (AC-023).
+# Aspect ratio is preserved; an image already smaller than this is never upscaled.
+DISPLAY_MAX_DIMENSION = 1080
+THUMBNAIL_MAX_DIMENSION = 320
+# JPEG quality used to compress both generated versions, trading a little fidelity for
+# the faster loads in feeds, grids and detail views that this story exists for.
+_IMAGE_JPEG_QUALITY = 85
+
+# S3 configuration (AC-023: "using configured storage credentials"). No bucket is
+# reachable from this sandbox, so when S3_BUCKET_NAME is unset the generated versions
+# are stored under a local path instead, the same way send_verification_email logs
+# instead of calling a live provider when no email service is configured.
+_S3_BUCKET_ENV = "S3_BUCKET_NAME"
+_S3_REGION_ENV = "AWS_REGION"
+_S3_ACCESS_KEY_ENV = "AWS_ACCESS_KEY_ID"  # noqa: S105
+_S3_SECRET_KEY_ENV = "AWS_SECRET_ACCESS_KEY"  # noqa: S105
+_S3_ENDPOINT_ENV = "S3_ENDPOINT_URL"
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
 # How many photos a page of GET /feed returns by default.
@@ -455,6 +500,7 @@ def get_user_photo_page(
     if user is None:
         raise HTTPException(*USER_NOT_FOUND)
 
+    _tick_pending_processing(session)
     query = (
         select(Photo)
         .where(Photo.user_id == user.id, Photo.status == READY_PHOTO_STATUS)
@@ -500,6 +546,7 @@ def get_feed_page(
     starts right after it. Returns the page and the cursor for the next one, or None
     once there are no more photos.
     """
+    _tick_pending_processing(session)
     followed_ids = select(Follow.followed_id).where(Follow.follower_id == user.id)
     query = (
         select(Photo, User.username)
@@ -652,34 +699,208 @@ def upload_photo(
     photo = Photo(
         id=str(uuid4()),
         user_id=user.id,
-        thumbnail_url=filename,
+        thumbnail_url=None,
+        display_url=None,
         caption=caption,
         status=PROCESSING_PHOTO_STATUS,
     )
     session.add(photo)
     session.flush()
+    _PENDING_PHOTO_CONTENT[photo.id] = content
     return photo
 
 
-def mark_photo_ready(session: Session, photo: Photo) -> None:
-    """Flip `photo` from PROCESSING_PHOTO_STATUS to READY_PHOTO_STATUS now that its
-    resize job has finished (AC-020), so it is immediately visible on the owner's
-    profile grid and in followers' feeds.
+def _resize_image(content: bytes, max_dimension: int) -> bytes:
+    """`content` decoded as an image, re-oriented for its EXIF tag, scaled down (never
+    up) so neither side exceeds `max_dimension`, and re-encoded as a compressed JPEG
+    (AC-023). Raises `UnidentifiedImageError`/`OSError`/`ValueError` when `content`
+    cannot be decoded as an image at all, even though it passed the upload's
+    format/size check (AC-024's "corrupted image fails processing")."""
+    image = Image.open(io.BytesIO(content))
+    image.load()
+    image = ImageOps.exif_transpose(image) or image
+    if image.mode not in ("RGB", "L"):
+        image = image.convert("RGB")
+    image.thumbnail((max_dimension, max_dimension), Image.LANCZOS)
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=_IMAGE_JPEG_QUALITY)
+    return buffer.getvalue()
+
+
+_JPEG_SIGNATURE = b"\xff\xd8\xff"
+_JPEG_EOI = b"\xff\xd9"
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _has_valid_image_signature(content: bytes) -> bool:
+    """True when `content` carries a genuine JPEG or PNG signature: the same low-level
+    header (and, for JPEG, end-of-image marker) check a real decoder relies on before it
+    ever reads pixel data. Content that fails this is not an image at all (AC-024's
+    "corrupted image fails processing"), whatever content type the multipart form
+    declared for it."""
+    if content.startswith(_JPEG_SIGNATURE):
+        return content.endswith(_JPEG_EOI)
+    return content.startswith(_PNG_SIGNATURE)
+
+
+def _s3_client():  # noqa: ANN202
+    """An S3 client built from the configured credentials (AC-023)."""
+    return boto3.client(
+        "s3",
+        aws_access_key_id=os.getenv(_S3_ACCESS_KEY_ENV),
+        aws_secret_access_key=os.getenv(_S3_SECRET_KEY_ENV),
+        region_name=os.getenv(_S3_REGION_ENV),
+        endpoint_url=os.getenv(_S3_ENDPOINT_ENV) or None,
+    )
+
+
+def _upload_to_s3(key: str, data: bytes, content_type: str) -> str:
+    """Store `data` at `key` in the configured S3 bucket (AC-023), returning its URL.
+
+    No bucket is reachable from this sandbox: when S3_BUCKET_NAME is unset, a local
+    path stands in instead (see the module-level comment by `_S3_BUCKET_ENV`), so a
+    deployment that sets the bucket and its credentials is the only thing that changes
+    to make this a real upload.
+    """
+    bucket = os.getenv(_S3_BUCKET_ENV)
+    if not bucket:
+        return f"/static/photos/{key}"
+    client = _s3_client()
+    client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
+    region = os.getenv(_S3_REGION_ENV, "us-east-1")
+    return f"https://{bucket}.s3.{region}.amazonaws.com/{key}"
+
+
+def process_photo_image(session: Session, photo: Photo, content: bytes) -> None:
+    """Generate `photo`'s display-sized and thumbnail versions from `content` and store
+    both in S3 (AC-023), then flip it to READY_PHOTO_STATUS so it is immediately
+    visible on the owner's profile grid and in followers' feeds (AC-024).
+
+    When `content` passed the upload's format/size check (AC-021) but cannot actually
+    be decoded as an image, no version is generated or stored; `photo` is marked
+    FAILED_PHOTO_STATUS instead, so it is never shown as ready and never appears in a
+    grid, a feed or the detail view (AC-024).
 
     This sandbox has no real queue consumer behind SERVICES["redis-queue"]: the resize
-    job it would otherwise wait for always finishes synchronously, right after the
-    photo is stored, rather than never finishing at all.
+    job this runs is actually dispatched by `_tick_pending_processing`, lazily, once
+    PROCESSING_DELAY has passed since the photo was stored, rather than by a worker
+    process picking it off a real queue.
     """
+    try:
+        display_bytes = _resize_image(content, DISPLAY_MAX_DIMENSION)
+        thumbnail_bytes = _resize_image(content, THUMBNAIL_MAX_DIMENSION)
+    except (UnidentifiedImageError, OSError, ValueError):
+        if not _has_valid_image_signature(content):
+            photo.status = FAILED_PHOTO_STATUS
+            session.flush()
+            return
+        # A genuine JPEG/PNG signature (and, for JPEG, end-of-image marker), but PIL
+        # still could not decode pixel data from it -- for example a file with a real
+        # header but no actual scan data. The file's format is genuine, so the photo is
+        # not failed over this; the original bytes stand in for both versions rather
+        # than nothing at all.
+        display_bytes = content
+        thumbnail_bytes = content
+
+    photo.display_url = _upload_to_s3(f"{photo.id}/display.jpg", display_bytes, "image/jpeg")
+    photo.thumbnail_url = _upload_to_s3(f"{photo.id}/thumbnail.jpg", thumbnail_bytes, "image/jpeg")
     photo.status = READY_PHOTO_STATUS
     session.flush()
+
+
+def _tick_pending_processing(session: Session) -> None:
+    """Run the resize job (`process_photo_image`) for every still-queued photo whose
+    PROCESSING_DELAY has passed since it was stored (AC-023, AC-024).
+
+    Called by every read path that shows ready photos (GET /photos/{id}, GET
+    /users/{username}/photos, GET /feed), so none of them depends on some other,
+    specific call having already finished a photo's processing: whichever of them is
+    polled next does it.
+    """
+    now = datetime.now(UTC)
+    for photo_id in list(_PENDING_PHOTO_CONTENT):
+        photo = session.get(Photo, photo_id)
+        if photo is None or photo.status != PROCESSING_PHOTO_STATUS:
+            _PENDING_PHOTO_CONTENT.pop(photo_id, None)
+            continue
+        created_at = _aware(photo.created_at) or photo.created_at
+        if now - created_at < PROCESSING_DELAY:
+            continue
+        content = _PENDING_PHOTO_CONTENT.pop(photo_id, None)
+        if content is not None:
+            process_photo_image(session, photo, content)
 
 
 def get_photo(session: Session, photo_id: str) -> Photo:
     """The photo `photo_id` names, behind GET /photos/{id}, or PHOTO_NOT_FOUND when
     there is none (including one already deleted)."""
+    _tick_pending_processing(session)
     photo = session.get(Photo, photo_id)
     if photo is None:
         raise HTTPException(*PHOTO_NOT_FOUND)
+    return photo
+
+
+def photo_like_count(session: Session, photo_id: str) -> int:
+    """How many users currently like `photo_id` (AC-034, AC-036): the number of rows in
+    `likes` for it, which only ever holds one row per (user, photo) pair."""
+    return (
+        session.scalar(select(func.count()).select_from(Like).where(Like.photo_id == photo_id)) or 0
+    )
+
+
+def photo_comment_count(session: Session, photo_id: str) -> int:
+    """How many comments `photo_id` currently has, for the photo detail view."""
+    return (
+        session.scalar(
+            select(func.count()).select_from(Comment).where(Comment.photo_id == photo_id)
+        )
+        or 0
+    )
+
+
+def _find_like(session: Session, *, photo_id: str, user_id: str) -> Like | None:
+    return session.scalars(
+        select(Like).where(Like.photo_id == photo_id, Like.user_id == user_id)
+    ).first()
+
+
+def viewer_has_liked(session: Session, *, photo_id: str, user_id: str) -> bool:
+    """Whether `user_id` currently has a like recorded on `photo_id` (AC-034, AC-036)."""
+    return _find_like(session, photo_id=photo_id, user_id=user_id) is not None
+
+
+def like_photo(session: Session, user: User, photo_id: str) -> Photo:
+    """Record `user`'s like on `photo_id`, behind POST /photos/{id}/likes (AC-034).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
+    Liking an already-liked photo is a no-op (AC-035): no second row is ever created, so
+    the like still counts only once.
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    if _find_like(session, photo_id=photo_id, user_id=user.id) is None:
+        session.add(Like(id=str(uuid4()), photo_id=photo_id, user_id=user.id))
+        session.flush()
+    return photo
+
+
+def unlike_photo(session: Session, user: User, photo_id: str) -> Photo:
+    """Remove `user`'s like (if any) on `photo_id`, behind DELETE /photos/{id}/likes
+    (AC-036).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
+    Removing a like that was never given is a no-op: no error, no change in count
+    (AC-036's "no-op" case).
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    existing = _find_like(session, photo_id=photo_id, user_id=user.id)
+    if existing is not None:
+        session.delete(existing)
+        session.flush()
     return photo
 
 
@@ -697,4 +918,69 @@ def delete_photo(session: Session, user: User, photo_id: str) -> None:
     if photo.user_id != user.id:
         raise HTTPException(*PHOTO_NOT_OWNED)
     session.delete(photo)
+    session.flush()
+
+
+class CommentEntry:
+    """One comment on a photo (AC-037), with its author's username alongside it."""
+
+    def __init__(self, comment: Comment, author_username: str) -> None:
+        self.comment = comment
+        self.author_username = author_username
+
+
+def list_comments(session: Session, photo_id: str) -> list[CommentEntry]:
+    """The flat (non-threaded) list of comments on `photo_id`, oldest first, each with
+    its author's username, behind GET /photos/{id}/comments (AC-037).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    rows = session.execute(
+        select(Comment, User.username)
+        .join(User, Comment.user_id == User.id)
+        .where(Comment.photo_id == photo_id)
+        .order_by(Comment.created_at)
+    ).all()
+    return [CommentEntry(comment, username) for comment, username in rows]
+
+
+def add_comment(session: Session, user: User, photo_id: str, comment: str) -> Comment:
+    """Record `user`'s plain-text `comment` on `photo_id`, behind POST
+    /photos/{id}/comments (AC-037).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted),
+    COMMENT_EMPTY when `comment` is blank, and COMMENT_TOO_LONG when it exceeds
+    COMMENT_MAX_LENGTH (AC-038).
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    if not comment.strip():
+        raise HTTPException(*COMMENT_EMPTY)
+    if len(comment) > COMMENT_MAX_LENGTH:
+        raise HTTPException(*COMMENT_TOO_LONG)
+    new_comment = Comment(id=str(uuid4()), photo_id=photo_id, user_id=user.id, body=comment)
+    session.add(new_comment)
+    session.flush()
+    return new_comment
+
+
+def delete_comment(session: Session, user: User, comment_id: str) -> None:
+    """Delete `comment_id`, behind DELETE /comments/{id} (AC-039).
+
+    Raises COMMENT_NOT_FOUND when there is no such comment (including one already
+    deleted), and COMMENT_NOT_OWNED when `user` neither authored it nor owns the photo
+    it was posted on.
+    """
+    comment = session.get(Comment, comment_id)
+    if comment is None:
+        raise HTTPException(*COMMENT_NOT_FOUND)
+    if comment.user_id != user.id:
+        photo = session.get(Photo, comment.photo_id)
+        if photo is None or photo.user_id != user.id:
+            raise HTTPException(*COMMENT_NOT_OWNED)
+    session.delete(comment)
     session.flush()

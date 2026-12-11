@@ -29,8 +29,25 @@ const RING = "inset 0 0 0 1px rgba(28,24,18,0.13)";
 const HAIR = "rgba(28,24,18,0.13)";
 const SURFACE = "rgba(255,255,255,0.46)";
 const SUNKEN = "rgba(28,24,18,0.05)";
-const COMMENT_LIMIT = 500;
+// AC-038: the length rule told to the caller must match what the API enforces
+// (COMMENT_MAX_LENGTH in backend/app/errors.py), so the client-side check and the
+// server's rejection state the same limit.
+const COMMENT_LIMIT = 2200;
 const ME = "sana.ruiz";
+
+function formatWhen(iso) {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+// Maps a CommentResponse from the generated client to the shape the comment list
+// renders (AC-037: attributed to its author, in the flat list).
+function toComment(c) {
+  return { id: c.id, author: c.author_username, body: c.comment, when: formatWhen(c.created_at) };
+}
 
 const REASONS = [
   "Nudity or sexual content",
@@ -167,13 +184,9 @@ export default function Screen() {
   const navigate = useNavigate();
   const [photos, setPhotos] = React.useState(PHOTOS);
   const [activeId, setActiveId] = React.useState("p-7742");
-  const [commentMap, setCommentMap] = React.useState(() => {
-    const m = {};
-    PHOTOS.forEach((p) => {
-      m[p.id] = p.comments;
-    });
-    return m;
-  });
+  // AC-037: the comment list on a photo always comes from GET /photos/{id}/comments,
+  // never from the mock, so it is populated by the effect below.
+  const [commentMap, setCommentMap] = React.useState({});
   const [loadState, setLoadState] = React.useState({});
   const loadStateRef = React.useRef(loadState);
   const updateLoadState = React.useCallback((updater) => {
@@ -192,25 +205,74 @@ export default function Screen() {
   const [report, setReport] = React.useState(null);
   const [reported, setReported] = React.useState(["comment:c-3103"]);
   const [toast, setToast] = React.useState("");
-  const failures = React.useRef({ "p-7655": 1 });
+  const [postBusy, setPostBusy] = React.useState(false);
+  const [detailByIdState, setDetailByIdState] = React.useState({});
 
   const photo = photos.find((p) => p.id === activeId);
   const state = loadState[activeId];
   const comments = commentMap[activeId] || [];
+  // AC-034/AC-035/AC-036: whether the viewer has liked this photo, and its like count,
+  // come from the server (POST/DELETE /photos/{id}/likes) and never from a local toggle
+  // alone; `likeState` starts from the mock baseline until the viewer acts on a photo.
+  const [likeState, setLikeState] = React.useState({});
+  const likeInfo = likeState[activeId] ?? { count: photo.likes, liked: photo.liked };
+  // AC-024: the detail view shows the server-generated display-sized version, never
+  // the thumbnail or the raw upload. Fetched per photo through the generated client;
+  // while it is unavailable (still processing, or the call failed) the placeholder
+  // below stands in for it.
+  const displayUrl = detailByIdState[activeId]?.display_url || null;
 
   React.useEffect(() => {
-    if (loadStateRef.current[activeId] === "ready") return;
-    updateLoadState((s) => ({ ...s, [activeId]: "loading" }));
-    const t = setTimeout(() => {
-      const left = failures.current[activeId] || 0;
-      if (left > 0) {
-        failures.current[activeId] = left - 1;
-        updateLoadState((s) => ({ ...s, [activeId]: "error" }));
-      } else {
-        updateLoadState((s) => ({ ...s, [activeId]: "ready" }));
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/photos/{id}", {
+          params: { path: { id: activeId } },
+        });
+        if (!cancelled && response.status === 200 && data) {
+          setDetailByIdState((m) => ({ ...m, [activeId]: data }));
+          if (typeof data.likeCount === "number") {
+            setLikeState((m) =>
+              m[activeId] !== undefined
+                ? m
+                : { ...m, [activeId]: { count: data.likeCount, liked: data.viewerHasLiked } },
+            );
+          }
+        }
+      } catch {
+        // Keep the placeholder; the detail fetch failing should not break the page.
       }
-    }, 420);
-    return () => clearTimeout(t);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeId]);
+
+  // AC-037: the flat, non-threaded comment list on a photo comes from
+  // GET /photos/{id}/comments through the generated client. A failed or empty
+  // response is told apart below (error vs. the "no comments yet" empty state).
+  React.useEffect(() => {
+    let cancelled = false;
+    updateLoadState((s) => ({ ...s, [activeId]: "loading" }));
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/photos/{id}/comments", {
+          params: { path: { id: activeId } },
+        });
+        if (cancelled) return;
+        if (response.status === 200 && data) {
+          setCommentMap((m) => ({ ...m, [activeId]: (data.comments || []).map(toComment) }));
+          updateLoadState((s) => ({ ...s, [activeId]: "ready" }));
+        } else {
+          updateLoadState((s) => ({ ...s, [activeId]: "error" }));
+        }
+      } catch {
+        if (!cancelled) updateLoadState((s) => ({ ...s, [activeId]: "error" }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [activeId, tick, updateLoadState]);
 
   React.useEffect(() => {
@@ -231,15 +293,41 @@ export default function Screen() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const toggleLike = () => {
-    setPhotos((list) =>
-      list.map((p) =>
-        p.id === activeId ? { ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) } : p,
-      ),
-    );
+  // AC-034: liking an unliked photo calls POST /photos/{id}/likes, which increases the
+  // count and marks it liked by the viewer. AC-035: liking it again is a no-op, counted
+  // only once. AC-036: removing a like calls DELETE /photos/{id}/likes, which decreases
+  // the count and clears the liked-by-viewer state. The server's response is the source
+  // of truth; a failed call restores what was shown before the click.
+  const toggleLike = async () => {
+    const id = activeId;
+    const before = likeState[id] ?? { count: photo.likes, liked: photo.liked };
+    setLikeState((m) => ({
+      ...m,
+      [id]: { count: before.liked ? before.count - 1 : before.count + 1, liked: !before.liked },
+    }));
+    try {
+      const { data, response } = before.liked
+        ? await api.DELETE("/photos/{id}/likes", { params: { path: { id } } })
+        : await api.POST("/photos/{id}/likes", { params: { path: { id } } });
+      if (response.status === 200 && data) {
+        setLikeState((m) => ({
+          ...m,
+          [id]: { count: data.likeCount, liked: data.viewerHasLiked },
+        }));
+      } else {
+        setLikeState((m) => ({ ...m, [id]: before }));
+      }
+    } catch {
+      setLikeState((m) => ({ ...m, [id]: before }));
+    }
   };
 
-  const postComment = (e) => {
+  // AC-037: a comment within the length limit is posted through
+  // POST /photos/{id}/comments and appears in the flat list attributed to the caller.
+  // AC-038: an empty comment, or one longer than the limit, is rejected and told the
+  // length rule - checked here before the call, and again from the server's own
+  // rejection if it ever disagrees.
+  const postComment = async (e) => {
     e.preventDefault();
     const body = draft.trim();
     if (!body) {
@@ -257,15 +345,30 @@ export default function Screen() {
       return;
     }
     setDraftError("");
-    setCommentMap((m) => ({
-      ...m,
-      [activeId]: [
-        ...(m[activeId] || []),
-        { id: "c-" + Date.now(), author: ME, body, when: "Just now" },
-      ],
-    }));
-    setDraft("");
-    setToast("Comment posted.");
+    setPostBusy(true);
+    try {
+      const { data, response } = await api.POST("/photos/{id}/comments", {
+        params: { path: { id: activeId } },
+        body: { comment: body },
+      });
+      if (response.status === 201 && data) {
+        setCommentMap((m) => ({ ...m, [activeId]: [...(m[activeId] || []), toComment(data)] }));
+        setDraft("");
+        setToast("Comment posted.");
+      } else {
+        let detail = "";
+        try {
+          detail = String((await response.clone().json())?.detail || "");
+        } catch {
+          detail = "";
+        }
+        setDraftError(detail || "That comment could not be posted. Try again.");
+      }
+    } catch {
+      setDraftError("That comment could not be posted. Try again.");
+    } finally {
+      setPostBusy(false);
+    }
   };
 
   // AC-025: deleting a photo you own calls DELETE /photos/{id}; once the API confirms
@@ -294,12 +397,29 @@ export default function Screen() {
         setDeleteBusy(false);
       }
     } else {
-      setCommentMap((m) => ({
-        ...m,
-        [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id),
-      }));
-      setToast("Comment deleted.");
-      setConfirm(null);
+      // AC-039: deleting a comment I made, or one on a photo I own, calls
+      // DELETE /comments/{id}; once it confirms, the comment is removed from the list.
+      setDeleteBusy(true);
+      setDeleteError("");
+      try {
+        const { response } = await api.DELETE("/comments/{id}", {
+          params: { path: { id: confirm.id } },
+        });
+        if (response.status === 200) {
+          setCommentMap((m) => ({
+            ...m,
+            [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id),
+          }));
+          setToast("Comment deleted.");
+          setConfirm(null);
+        } else {
+          setDeleteError("That comment could not be deleted. Try again.");
+        }
+      } catch {
+        setDeleteError("That comment could not be deleted. Try again.");
+      } finally {
+        setDeleteBusy(false);
+      }
     }
   };
 
@@ -446,7 +566,7 @@ export default function Screen() {
                   ? "The display and thumbnail versions are removed from storage, and the photo leaves your profile and every feed. This can't be undone."
                   : "It disappears from this photo for everyone who reads the comments."}
               </p>
-              {confirm.kind === "photo" && deleteError && (
+              {deleteError && (
                 <p
                   role="alert"
                   className="mt-[6px] flex items-start gap-[6px]"
@@ -460,20 +580,22 @@ export default function Screen() {
                   className="sm343-focus sm343-tap"
                   style={primaryBtn}
                   onClick={runConfirm}
-                  disabled={confirm.kind === "photo" && deleteBusy}
+                  disabled={deleteBusy}
                   autoFocus
                 >
                   {confirm.kind === "photo"
                     ? deleteBusy
                       ? "Deleting…"
                       : "Delete photo"
-                    : "Delete comment"}
+                    : deleteBusy
+                      ? "Deleting…"
+                      : "Delete comment"}
                 </Button>
                 <Button
                   variant="ghost"
                   className="sm343-focus sm343-tap"
                   style={{ borderRadius: "8px", color: brand.neutralColor }}
-                  disabled={confirm.kind === "photo" && deleteBusy}
+                  disabled={deleteBusy}
                   onClick={() => {
                     setConfirm(null);
                     setDeleteError("");
@@ -583,12 +705,20 @@ export default function Screen() {
                 </div>
               </div>
 
-              <div
-                role="img"
-                aria-label={"Photo by " + photo.owner + ": " + photo.caption}
-                className="h-[380px] w-full"
-                style={canvas(photo)}
-              />
+              {displayUrl ? (
+                <img
+                  src={displayUrl}
+                  alt={"Photo by " + photo.owner + ": " + photo.caption}
+                  className="h-[380px] w-full object-cover"
+                />
+              ) : (
+                <div
+                  role="img"
+                  aria-label={"Photo by " + photo.owner + ": " + photo.caption}
+                  className="h-[380px] w-full"
+                  style={canvas(photo)}
+                />
+              )}
 
               <div className="p-[14px]">
                 <div className="flex flex-wrap items-center gap-[6px]">
@@ -606,10 +736,10 @@ export default function Screen() {
 
                 <div className="mt-[14px] flex flex-wrap items-center gap-[12px]">
                   <Button
-                    aria-pressed={photo.liked}
+                    aria-pressed={likeInfo.liked}
                     className="sm343-focus sm343-tap"
                     style={
-                      photo.liked
+                      likeInfo.liked
                         ? {
                             backgroundColor: brand.accentColor,
                             color: brand.backgroundColor,
@@ -624,15 +754,15 @@ export default function Screen() {
                     }
                     onClick={toggleLike}
                   >
-                    {photo.liked ? (
+                    {likeInfo.liked ? (
                       <CheckCircle size={14} aria-hidden="true" />
                     ) : (
                       <Plus size={14} aria-hidden="true" />
                     )}
-                    {photo.liked ? "Liked" : "Like"}
+                    {likeInfo.liked ? "Liked" : "Like"}
                   </Button>
                   <span style={{ fontSize: "13px", fontVariantNumeric: "tabular-nums" }}>
-                    <strong>{photo.likes}</strong> likes
+                    <strong>{likeInfo.count}</strong> likes
                   </span>
                   <span
                     style={{
@@ -715,8 +845,13 @@ export default function Screen() {
                       >
                         {draft.length} / {COMMENT_LIMIT}
                       </span>
-                      <Button type="submit" className="sm343-focus sm343-tap" style={primaryBtn}>
-                        Post comment
+                      <Button
+                        type="submit"
+                        className="sm343-focus sm343-tap"
+                        style={primaryBtn}
+                        disabled={postBusy}
+                      >
+                        {postBusy ? "Posting…" : "Post comment"}
                       </Button>
                     </div>
                   </form>

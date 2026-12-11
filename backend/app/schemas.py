@@ -164,6 +164,43 @@ class DeletePhotoResponse(ApiModel):
     deleted: bool = True
 
 
+class PhotoDetailResponse(ApiModel):
+    """What GET /photos/{id} returns: the photo detail view (AC-024). Shows the
+    display-sized version (not the thumbnail) once processing has produced one
+    (AC-023); while the photo is still processing, or if processing failed,
+    `display_url` and `thumbnail_url` are both null."""
+
+    id: str
+    caption: str
+    status: str
+    display_url: str | None = None
+    thumbnail_url: str | None = None
+    like_count: int
+    comment_count: int
+    viewer_has_liked: bool
+    created_at: datetime
+
+
+class LikeResponse(ApiModel):
+    """What POST /photos/{id}/likes returns once the caller's like is recorded (AC-034).
+    Liking an already-liked photo is a no-op (AC-035): the response still reflects the
+    current, unchanged like count and `viewer_has_liked` true."""
+
+    id: str
+    like_count: int
+    viewer_has_liked: bool = True
+
+
+class UnlikeResponse(ApiModel):
+    """What DELETE /photos/{id}/likes returns once the caller's like (if any) is removed
+    (AC-036). Removing a like that was never given is a no-op: the response still
+    reflects the current, unchanged like count and `viewer_has_liked` false."""
+
+    id: str
+    like_count: int
+    viewer_has_liked: bool = False
+
+
 class FeedPhoto(ApiModel):
     """One photo in the caller's home feed (AC-030): a followed user's ready photo with
     the caption, like count and comment count shown alongside it."""
@@ -211,3 +248,38 @@ class UnfollowResponse(ApiModel):
 
     username: str
     following: bool = False
+
+
+class AddCommentRequest(ApiModel):
+    """What POST /photos/{id}/comments accepts: the caller's plain-text comment
+    (AC-037). A comment longer than the allowed length, or an empty one, is rejected
+    with COMMENT_TOO_LONG or COMMENT_EMPTY (AC-038) rather than enforced here, so the
+    error response can state the length rule."""
+
+    comment: str
+
+
+class CommentResponse(ApiModel):
+    """One comment on a photo, as it appears in the flat (non-threaded) list on that
+    photo, attributed to its author (AC-037)."""
+
+    id: str
+    photo_id: str
+    comment: str
+    author_username: str
+    created_at: datetime
+
+
+class CommentListResponse(ApiModel):
+    """What GET /photos/{id}/comments returns: the photo's comments in a flat,
+    non-threaded list (AC-037)."""
+
+    comments: list[CommentResponse]
+
+
+class DeleteCommentResponse(ApiModel):
+    """What DELETE /comments/{id} returns once the comment is removed from the list
+    (AC-039)."""
+
+    id: str
+    deleted: bool = True
