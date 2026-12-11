@@ -306,6 +306,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Report Route */
+        post: operations["create_report_route_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -818,6 +835,47 @@ export interface components {
             followerCount: number;
             /** Followingcount */
             followingCount: number;
+        };
+        /**
+         * ReportRequest
+         * @description What POST /reports accepts: the kind and id of the photo or comment the caller
+         *     finds objectionable, with an optional reason (AC-047). `target_type` must be
+         *     `"photo"` or `"comment"`; anything else is rejected with
+         *     UNSUPPORTED_REPORT_TARGET_TYPE.
+         */
+        ReportRequest: {
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ReportResponse
+         * @description What POST /reports returns once the report is recorded and added to the admin
+         *     moderation queue (AC-047). Reporting the same target a second time is rejected
+         *     with ALREADY_REPORTED instead of returning this (AC-048).
+         */
+        ReportResponse: {
+            /** Id */
+            id: string;
+            /** Targettype */
+            targetType: string;
+            /** Targetid */
+            targetId: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @default open
+             */
+            status: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
         };
         /** ResendVerificationRequest */
         ResendVerificationRequest: {
@@ -1726,6 +1784,60 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    create_report_route_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
+                };
+            };
+            /** @description A report's target_type must be 'photo' or 'comment'. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such photo or comment to report. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description already_reported: you have already reported this item. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -384,3 +384,91 @@ describe("Feed - like a photo card (AC-034, AC-035, AC-036)", () => {
     );
   });
 });
+
+describe("Feed - report a photo (AC-047, AC-048)", () => {
+  beforeEach(() => {
+    getMock.mockResolvedValue({
+      data: { photos: [PHOTO_1], nextCursor: null, emptyStateMessage: null },
+      response: { status: 200 },
+    });
+  });
+
+  it("[AC-047] submitting a report, with an optional reason, calls POST /reports and shows a confirmation", async () => {
+    postMock.mockResolvedValue({
+      data: {
+        id: "r-1",
+        target_type: "photo",
+        target_id: "p-1",
+        reason: "Spam",
+        status: "open",
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 201 },
+    });
+
+    renderFeed();
+    await waitFor(() => {
+      expect(screen.getByText(/Six rolls back from the lab/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Report/ }));
+    fireEvent.change(
+      screen.getByPlaceholderText("Add a reason for the moderator, up to 300 characters"),
+      { target: { value: "Spam" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Report sent. It has been added to the moderation queue for a moderator to review.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/reports",
+      expect.objectContaining({
+        body: { target_type: "photo", target_id: "p-1", reason: "Spam" },
+      }),
+    );
+    expect(screen.getByText("Reported")).toBeInTheDocument();
+  });
+
+  it("[AC-048] the server rejecting a duplicate report (409) tells me it is already reported", async () => {
+    postMock.mockResolvedValue({ data: null, response: { status: 409 } });
+
+    renderFeed();
+    await waitFor(() => {
+      expect(screen.getByText(/Six rolls back from the lab/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Report/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "You already reported this. It's in the moderation queue, so there is nothing more to do.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText("Reported")).toBeInTheDocument();
+  });
+
+  it("[AC-047] shows an error and keeps the report action available when the call fails", async () => {
+    postMock.mockRejectedValue(new Error("network down"));
+
+    renderFeed();
+    await waitFor(() => {
+      expect(screen.getByText(/Six rolls back from the lab/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Report/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("That report could not be sent. Try again.")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Send report" })).toBeInTheDocument();
+  });
+});

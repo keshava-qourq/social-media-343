@@ -49,14 +49,6 @@ function toComment(c) {
   return { id: c.id, author: c.author_username, body: c.comment, when: formatWhen(c.created_at) };
 }
 
-const REASONS = [
-  "Nudity or sexual content",
-  "Violence or threats",
-  "Harassment or bullying",
-  "Spam or a scam",
-  "Something else",
-];
-
 const PHOTOS = [
   {
     id: "p-7742",
@@ -203,7 +195,8 @@ export default function Screen() {
   const [deleteBusy, setDeleteBusy] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState("");
   const [report, setReport] = React.useState(null);
-  const [reported, setReported] = React.useState(["comment:c-3103"]);
+  const [reported, setReported] = React.useState([]);
+  const [reportError, setReportError] = React.useState("");
   const [toast, setToast] = React.useState("");
   const [postBusy, setPostBusy] = React.useState(false);
   const [detailByIdState, setDetailByIdState] = React.useState({});
@@ -287,6 +280,7 @@ export default function Screen() {
         setConfirm(null);
         setDeleteError("");
         setReport(null);
+        setReportError("");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -423,12 +417,42 @@ export default function Screen() {
     }
   };
 
-  const sendReport = (values) => {
-    setReported((r) => [...r, report.kind + ":" + report.id]);
-    setToast(
-      "Report sent: " + (values.reason || REASONS[4]) + ". A moderator reviews it within a day.",
-    );
-    setReport(null);
+  // AC-047: submitting a report, optionally with a reason, calls POST /reports; once
+  // recorded and added to the moderation queue the caller sees a confirmation. AC-048:
+  // reporting the same photo or comment again is rejected by the server with
+  // ALREADY_REPORTED (409); the caller is told it is already reported instead of
+  // sending a duplicate.
+  const sendReport = async (values) => {
+    setReportError("");
+    const reason = (values.reason || "").trim();
+    try {
+      const { data, response } = await api.POST("/reports", {
+        body: {
+          target_type: report.kind,
+          target_id: report.id,
+          reason: reason || undefined,
+        },
+      });
+      if (response.status === 201 && data) {
+        setReported((r) => [...r, report.kind + ":" + report.id]);
+        setToast(
+          "Report sent. It has been added to the moderation queue for a moderator to review.",
+        );
+        setReport(null);
+        return;
+      }
+      if (response.status === 409) {
+        setReported((r) => [...r, report.kind + ":" + report.id]);
+        setToast(
+          "You already reported this. It's in the moderation queue, so there is nothing more to do.",
+        );
+        setReport(null);
+        return;
+      }
+      setReportError("That report could not be sent. Try again.");
+    } catch {
+      setReportError("That report could not be sent. Try again.");
+    }
   };
 
   const isReported = (kind, id) => reported.indexOf(kind + ":" + id) > -1;
@@ -540,9 +564,10 @@ export default function Screen() {
                   backgroundColor: "transparent",
                   color: brand.primaryColor,
                 }}
-                onClick={() =>
-                  setReport({ kind: "photo", id: photo.id, label: "the photo by @" + photo.owner })
-                }
+                onClick={() => {
+                  setReportError("");
+                  setReport({ kind: "photo", id: photo.id, label: "the photo by @" + photo.owner });
+                }}
               >
                 <AlertCircle size={14} aria-hidden="true" /> Report photo
               </Button>
@@ -619,9 +644,9 @@ export default function Screen() {
             <CardContent className="p-[14px]">
               {isReported(report.kind, report.id) ? (
                 <div>
-                  <p style={{ color: brand.neutralColor }}>
-                    You already reported this on 8 Dec 2026. It's in the moderation queue, so there
-                    is nothing more to do.
+                  <p role="status" style={{ color: brand.neutralColor }}>
+                    You already reported this. It's in the moderation queue, so there is nothing
+                    more to do.
                   </p>
                   <Button
                     variant="ghost"
@@ -634,31 +659,36 @@ export default function Screen() {
                 </div>
               ) : (
                 <>
+                  {reportError && (
+                    <p
+                      role="alert"
+                      className="mb-[6px] flex items-start gap-[6px]"
+                      style={{ fontSize: "12px", color: brand.primaryColor }}
+                    >
+                      <AlertCircle size={13} aria-hidden="true" /> {reportError}
+                    </p>
+                  )}
                   <DataForm
                     fields={[
                       {
                         key: "reason",
-                        label: "Why are you reporting this?",
-                        type: "select",
-                        required: true,
-                        options: REASONS,
-                      },
-                      {
-                        key: "detail",
-                        label: "Anything a moderator should know (optional)",
+                        label: "Reason (optional)",
                         type: "textarea",
-                        placeholder: "Add context, up to 300 characters",
+                        placeholder: "Add a reason for the moderator, up to 300 characters",
                       },
                     ]}
                     submitLabel="Send report"
-                    successMessage="Report sent."
+                    successMessage=""
                     onSubmit={sendReport}
                   />
                   <Button
                     variant="ghost"
                     className="sm343-focus sm343-tap mt-[10px]"
                     style={{ borderRadius: "8px", color: brand.neutralColor }}
-                    onClick={() => setReport(null)}
+                    onClick={() => {
+                      setReport(null);
+                      setReportError("");
+                    }}
                   >
                     Cancel report
                   </Button>
@@ -976,13 +1006,14 @@ export default function Screen() {
                                 <button
                                   className="sm343-focus sm343-tap inline-flex items-center gap-[6px]"
                                   style={{ fontSize: "12px", color: brand.neutralColor }}
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setReportError("");
                                     setReport({
                                       kind: "comment",
                                       id: c.id,
                                       label: "the comment by @" + c.author,
-                                    })
-                                  }
+                                    });
+                                  }}
                                 >
                                   <AlertCircle size={12} aria-hidden="true" /> Report
                                 </button>

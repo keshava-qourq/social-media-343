@@ -32,6 +32,7 @@ from app.auth import (
 )
 from app.errors import (
     AGE_NOT_CONFIRMED,
+    ALREADY_REPORTED,
     AVATAR_MAX_SIZE_MB,
     AVATAR_TOO_LARGE,
     BIO_MAX_LENGTH,
@@ -51,14 +52,19 @@ from app.errors import (
     PHOTO_MAX_SIZE_MB,
     PHOTO_NOT_FOUND,
     PHOTO_NOT_OWNED,
+    REPORT_TARGET_NOT_FOUND,
     RESET_LINK_EXPIRED,
     UNSUPPORTED_AVATAR_TYPE,
     USER_NOT_FOUND,
     USERNAME_ALREADY_TAKEN,
     VERIFICATION_LINK_EXPIRED,
 )
-from app.models import Comment, EmailToken, Follow, Like, Notification, Photo, User
+from app.models import Comment, EmailToken, Follow, Like, Notification, Photo, Report, User
 from app.schemas import SignupRequest
+
+# A report's target_type must be one of these (AC-047); anything else is rejected with
+# UNSUPPORTED_REPORT_TARGET_TYPE in the route before create_report is ever called.
+REPORT_TARGET_TYPES = ("photo", "comment")
 
 # Photos in this status are shown on a public profile grid (AC-016); any other status
 # (still processing, removed, ...) is kept in the table but hidden from visitors.
@@ -1077,3 +1083,46 @@ def delete_comment(session: Session, user: User, comment_id: str) -> None:
             raise HTTPException(*COMMENT_NOT_OWNED)
     session.delete(comment)
     session.flush()
+
+
+def create_report(
+    session: Session, user: User, target_type: str, target_id: str, reason: str | None
+) -> Report:
+    """Record `user`'s report of `target_type`/`target_id`, optionally with `reason`,
+    behind POST /reports (AC-047).
+
+    Raises REPORT_TARGET_NOT_FOUND when the named photo or comment does not exist
+    (including one already deleted), and ALREADY_REPORTED when `user` has already
+    reported this exact target (AC-048): the unique constraint on (reporter_id,
+    target_type, target_id) is what makes that check race-safe, but it is checked
+    explicitly first so the caller gets the dedicated error rather than a generic
+    database conflict.
+    """
+    if target_type == "photo":
+        target_exists = session.get(Photo, target_id) is not None
+    else:
+        target_exists = session.get(Comment, target_id) is not None
+    if not target_exists:
+        raise HTTPException(*REPORT_TARGET_NOT_FOUND)
+
+    existing = session.execute(
+        select(Report).where(
+            Report.reporter_id == user.id,
+            Report.target_type == target_type,
+            Report.target_id == target_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise HTTPException(*ALREADY_REPORTED)
+
+    report = Report(
+        id=str(uuid4()),
+        reporter_id=user.id,
+        target_type=target_type,
+        target_id=target_id,
+        reason=reason,
+        status="open",
+    )
+    session.add(report)
+    session.flush()
+    return report

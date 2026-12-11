@@ -475,3 +475,135 @@ describe("PhotoDetail - like a photo (AC-034, AC-035, AC-036)", () => {
     );
   });
 });
+
+describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
+  it("[AC-047] submitting a report, with an optional reason, calls POST /reports and shows a confirmation", async () => {
+    postMock.mockResolvedValue({
+      data: {
+        id: "r-1",
+        target_type: "photo",
+        target_id: "p-7742",
+        reason: "Spam",
+        status: "open",
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 201 },
+    });
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Add a reason for the moderator, up to 300 characters"),
+      {
+        target: { value: "Spam" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Report sent. It has been added to the moderation queue for a moderator to review.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/reports",
+      expect.objectContaining({
+        body: { target_type: "photo", target_id: "p-7742", reason: "Spam" },
+      }),
+    );
+  });
+
+  it("[AC-047] a report with no reason is still sent, the reason left out of the request", async () => {
+    postMock.mockResolvedValue({
+      data: {
+        id: "r-2",
+        target_type: "photo",
+        target_id: "p-7742",
+        reason: null,
+        status: "open",
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 201 },
+    });
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(postMock).toHaveBeenCalledWith(
+        "/reports",
+        expect.objectContaining({
+          body: { target_type: "photo", target_id: "p-7742", reason: undefined },
+        }),
+      );
+    });
+  });
+
+  it("[AC-048] the server rejecting a duplicate report (409) tells me it is already reported", async () => {
+    postMock.mockResolvedValue({ data: null, response: { status: 409 } });
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "You already reported this. It's in the moderation queue, so there is nothing more to do.",
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-048] reopening the report panel after it was already reported shows the already-reported message, with no further call", async () => {
+    postMock.mockResolvedValueOnce({
+      data: {
+        id: "r-3",
+        target_type: "photo",
+        target_id: "p-7742",
+        reason: null,
+        status: "open",
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 201 },
+    });
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Report sent. It has been added to the moderation queue for a moderator to review.",
+        ),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
+
+    expect(
+      screen.getByText(
+        "You already reported this. It's in the moderation queue, so there is nothing more to do.",
+      ),
+    ).toBeInTheDocument();
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-047] shows an error and keeps the form open when the report call fails", async () => {
+    postMock.mockRejectedValue(new Error("network down"));
+
+    renderPhotoDetail();
+    fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("That report could not be sent. Try again.")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Send report" })).toBeInTheDocument();
+  });
+});

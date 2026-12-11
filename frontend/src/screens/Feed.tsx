@@ -8,7 +8,7 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
-const { Button, Avatar, Empty } = UI;
+const { Button, Avatar, Empty, Textarea } = UI;
 const { AlertCircle, Plus, CheckCircle, Bell } = Icons;
 
 // AC-044: a notification describes the action (follow, like or comment) and the user
@@ -53,6 +53,68 @@ export default function Screen() {
   // response to POST/DELETE /feed photos.{id}/likes. The feed does not send whether the
   // viewer already liked a photo, so each card starts out not liked until the viewer acts.
   const [likeState, setLikeState] = React.useState({});
+
+  // AC-047/AC-048: reporting a photo, optionally with a reason, calls POST /reports.
+  // `reported` tracks which photos the viewer has already reported (confirmed by the
+  // server, either a success or an ALREADY_REPORTED response) so the action is not
+  // offered a second time; `reportOpenId` is which card's report form is open, and
+  // `reportDraft`/`reportError` hold its per-photo draft reason and error.
+  const [reportOpenId, setReportOpenId] = React.useState(null);
+  const [reportDraft, setReportDraft] = React.useState({});
+  const [reportError, setReportError] = React.useState({});
+  const [reportBusy, setReportBusy] = React.useState({});
+  const [reported, setReported] = React.useState([]);
+  const [toast, setToast] = React.useState("");
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 4200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const openReport = (id) => {
+    setReportOpenId(id);
+    setReportError((m) => ({ ...m, [id]: "" }));
+  };
+
+  const cancelReport = (id) => {
+    setReportOpenId(null);
+    setReportError((m) => ({ ...m, [id]: "" }));
+  };
+
+  const submitReport = async (id, e) => {
+    e.preventDefault();
+    setReportError((m) => ({ ...m, [id]: "" }));
+    setReportBusy((m) => ({ ...m, [id]: true }));
+    try {
+      const { data, response } = await api.POST("/reports", {
+        body: {
+          target_type: "photo",
+          target_id: id,
+          reason: (reportDraft[id] || "").trim() || undefined,
+        },
+      });
+      if (response.status === 201 && data) {
+        setReported((r) => [...r, id]);
+        setToast(
+          "Report sent. It has been added to the moderation queue for a moderator to review.",
+        );
+        setReportOpenId(null);
+      } else if (response.status === 409) {
+        setReported((r) => [...r, id]);
+        setToast(
+          "You already reported this. It's in the moderation queue, so there is nothing more to do.",
+        );
+        setReportOpenId(null);
+      } else {
+        setReportError((m) => ({ ...m, [id]: "That report could not be sent. Try again." }));
+      }
+    } catch {
+      setReportError((m) => ({ ...m, [id]: "That report could not be sent. Try again." }));
+    } finally {
+      setReportBusy((m) => ({ ...m, [id]: false }));
+    }
+  };
 
   // AC-045/AC-046: in-app only notifications (follows, likes, comments). GET
   // /notifications returns them newest first and the server marks them read as part of
@@ -393,7 +455,65 @@ export default function Screen() {
                       <span style={{ fontVariantNumeric: "tabular-nums" }}>
                         {p.commentCount} {p.commentCount === 1 ? "comment" : "comments"}
                       </span>
+                      {reported.indexOf(p.id) > -1 ? (
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>Reported</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1"
+                          style={{ color: muted }}
+                          onClick={() => openReport(p.id)}
+                        >
+                          <AlertCircle size={12} aria-hidden="true" /> Report
+                        </button>
+                      )}
                     </div>
+
+                    {reportOpenId === p.id && (
+                      <form
+                        onSubmit={(e) => submitReport(p.id, e)}
+                        className="px-3 pb-2.5"
+                        aria-label={"Report photo by " + p.authorUsername}
+                      >
+                        {reportError[p.id] && (
+                          <p role="alert" className="mb-1.5 text-[12px]" style={{ color: fg }}>
+                            {reportError[p.id]}
+                          </p>
+                        )}
+                        <Textarea
+                          aria-label="Reason (optional)"
+                          placeholder="Add a reason for the moderator, up to 300 characters"
+                          value={reportDraft[p.id] || ""}
+                          onChange={(e) =>
+                            setReportDraft((m) => ({ ...m, [p.id]: e.target.value }))
+                          }
+                          className="w-full"
+                          style={{ boxShadow: RING, borderRadius: "8px", fontSize: "12px" }}
+                        />
+                        <div className="mt-1.5 flex gap-2">
+                          <Button
+                            type="submit"
+                            disabled={reportBusy[p.id]}
+                            className="text-[12px]"
+                            style={{
+                              backgroundColor: fg,
+                              color: brand.backgroundColor,
+                              minHeight: "36px",
+                            }}
+                          >
+                            {reportBusy[p.id] ? "Sending…" : "Send report"}
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={() => cancelReport(p.id)}
+                            className="text-[12px]"
+                            style={{ backgroundColor: "transparent", color: muted }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </form>
+                    )}
                   </article>
                 </li>
               ))}
@@ -446,6 +566,23 @@ export default function Screen() {
           </>
         )}
       </div>
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-[22px] left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 px-3.5 py-3"
+          style={{
+            backgroundColor: fg,
+            color: brand.backgroundColor,
+            borderRadius: "8px",
+            fontSize: "12px",
+            maxWidth: "520px",
+          }}
+        >
+          <CheckCircle size={14} aria-hidden="true" />
+          <span>{toast}</span>
+        </div>
+      )}
     </div>
   );
 }

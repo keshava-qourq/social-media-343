@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -133,6 +133,31 @@ class Notification(Base):
     actor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
     photo_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("photos.id"), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=_now, nullable=False
+    )
+
+
+class Report(Base):
+    """One user's report of a photo or comment they find objectionable (AC-047),
+    queued for admin review. `target_type` is `"photo"` or `"comment"`; `target_id`
+    names the row of that table. The unique constraint on (reporter_id, target_type,
+    target_id) is what lets a second report of the same item by the same user be
+    detected and rejected as a duplicate (AC-048) instead of creating a second row."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        UniqueConstraint(
+            "reporter_id", "target_type", "target_id", name="uq_reports_reporter_target"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    reporter_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(2200), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=_now, nullable=False
     )

@@ -964,6 +964,61 @@
         ]
       }
     },
+    "/reports": {
+      "post": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Create Report Route",
+        "operationId": "create_report_route_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A report's target_type must be 'photo' or 'comment'."
+          },
+          "404": {
+            "description": "No such photo or comment to report."
+          },
+          "409": {
+            "description": "already_reported: you have already reported this item."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/auth/logout": {
       "post": {
         "tags": [
@@ -1976,6 +2031,82 @@
         ],
         "title": "PublicProfileResponse",
         "description": "What GET /users/{username} returns: the public profile fields a visitor sees\n(AC-016). Never returned for a banned or deleted account (AC-016's \"hidden if\nbanned or deleted\"); that username reads as USER_NOT_FOUND instead."
+      },
+      "ReportRequest": {
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "title": "Targettype"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "targetType",
+          "targetId"
+        ],
+        "title": "ReportRequest",
+        "description": "What POST /reports accepts: the kind and id of the photo or comment the caller\nfinds objectionable, with an optional reason (AC-047). `target_type` must be\n`\"photo\"` or `\"comment\"`; anything else is rejected with\nUNSUPPORTED_REPORT_TARGET_TYPE."
+      },
+      "ReportResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "targetType": {
+            "type": "string",
+            "title": "Targettype"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "open"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "targetType",
+          "targetId",
+          "createdAt"
+        ],
+        "title": "ReportResponse",
+        "description": "What POST /reports returns once the report is recorded and added to the admin\nmoderation queue (AC-047). Reporting the same target a second time is rejected\nwith ALREADY_REPORTED instead of returning this (AC-048)."
       },
       "ResendVerificationRequest": {
         "properties": {

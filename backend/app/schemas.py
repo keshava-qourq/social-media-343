@@ -301,6 +301,30 @@ class NotificationResponse(ApiModel):
     created_at: datetime
 
 
+class ReportRequest(ApiModel):
+    """What POST /reports accepts: the kind and id of the photo or comment the caller
+    finds objectionable, with an optional reason (AC-047). `target_type` must be
+    `"photo"` or `"comment"`; anything else is rejected with
+    UNSUPPORTED_REPORT_TARGET_TYPE."""
+
+    target_type: str
+    target_id: str
+    reason: str | None = None
+
+
+class ReportResponse(ApiModel):
+    """What POST /reports returns once the report is recorded and added to the admin
+    moderation queue (AC-047). Reporting the same target a second time is rejected
+    with ALREADY_REPORTED instead of returning this (AC-048)."""
+
+    id: str
+    target_type: str
+    target_id: str
+    reason: str | None = None
+    status: str = "open"
+    created_at: datetime
+
+
 class NotificationListResponse(ApiModel):
     """What GET /notifications returns: the caller's notifications newest first
     (AC-045). Fetching them marks every notification returned as read, so the

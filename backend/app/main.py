@@ -26,6 +26,7 @@ from app.routers import (
     password_reset,
     photos,
     profile,
+    reports,
     sessions,
     signup,
     users,
@@ -107,6 +108,7 @@ app.include_router(notifications.router)
 app.include_router(password_reset.router)
 app.include_router(photos.router)
 app.include_router(profile.router)
+app.include_router(reports.router)
 app.include_router(sessions.router)
 app.include_router(signup.router)
 app.include_router(users.router)
