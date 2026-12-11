@@ -38,6 +38,11 @@ from app.errors import (
     BIO_TOO_LONG,
     CAPTION_MAX_LENGTH,
     CAPTION_TOO_LONG,
+    COMMENT_EMPTY,
+    COMMENT_MAX_LENGTH,
+    COMMENT_NOT_FOUND,
+    COMMENT_NOT_OWNED,
+    COMMENT_TOO_LONG,
     EMAIL_ALREADY_REGISTERED,
     INVALID_PHOTO_FILE,
     INVALID_RESET_TOKEN,
@@ -847,4 +852,69 @@ def delete_photo(session: Session, user: User, photo_id: str) -> None:
     if photo.user_id != user.id:
         raise HTTPException(*PHOTO_NOT_OWNED)
     session.delete(photo)
+    session.flush()
+
+
+class CommentEntry:
+    """One comment on a photo (AC-037), with its author's username alongside it."""
+
+    def __init__(self, comment: Comment, author_username: str) -> None:
+        self.comment = comment
+        self.author_username = author_username
+
+
+def list_comments(session: Session, photo_id: str) -> list[CommentEntry]:
+    """The flat (non-threaded) list of comments on `photo_id`, oldest first, each with
+    its author's username, behind GET /photos/{id}/comments (AC-037).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    rows = session.execute(
+        select(Comment, User.username)
+        .join(User, Comment.user_id == User.id)
+        .where(Comment.photo_id == photo_id)
+        .order_by(Comment.created_at)
+    ).all()
+    return [CommentEntry(comment, username) for comment, username in rows]
+
+
+def add_comment(session: Session, user: User, photo_id: str, comment: str) -> Comment:
+    """Record `user`'s plain-text `comment` on `photo_id`, behind POST
+    /photos/{id}/comments (AC-037).
+
+    Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted),
+    COMMENT_EMPTY when `comment` is blank, and COMMENT_TOO_LONG when it exceeds
+    COMMENT_MAX_LENGTH (AC-038).
+    """
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    if not comment.strip():
+        raise HTTPException(*COMMENT_EMPTY)
+    if len(comment) > COMMENT_MAX_LENGTH:
+        raise HTTPException(*COMMENT_TOO_LONG)
+    new_comment = Comment(id=str(uuid4()), photo_id=photo_id, user_id=user.id, body=comment)
+    session.add(new_comment)
+    session.flush()
+    return new_comment
+
+
+def delete_comment(session: Session, user: User, comment_id: str) -> None:
+    """Delete `comment_id`, behind DELETE /comments/{id} (AC-039).
+
+    Raises COMMENT_NOT_FOUND when there is no such comment (including one already
+    deleted), and COMMENT_NOT_OWNED when `user` neither authored it nor owns the photo
+    it was posted on.
+    """
+    comment = session.get(Comment, comment_id)
+    if comment is None:
+        raise HTTPException(*COMMENT_NOT_FOUND)
+    if comment.user_id != user.id:
+        photo = session.get(Photo, comment.photo_id)
+        if photo is None or photo.user_id != user.id:
+            raise HTTPException(*COMMENT_NOT_OWNED)
+    session.delete(comment)
     session.flush()

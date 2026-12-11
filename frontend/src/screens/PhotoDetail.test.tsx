@@ -152,6 +152,250 @@ describe("PhotoDetail - uses the display-sized version (AC-024)", () => {
   });
 });
 
+function mockComments(byPhotoId) {
+  getMock.mockImplementation((url, opts) => {
+    if (url === "/photos/{id}/comments") {
+      const id = opts?.params?.path?.id;
+      const entry = byPhotoId[id];
+      if (entry === "error") return Promise.reject(new Error("network down"));
+      return Promise.resolve({ data: { comments: entry || [] }, response: { status: 200 } });
+    }
+    return Promise.resolve({ data: undefined, response: { status: 404 } });
+  });
+}
+
+describe("PhotoDetail - comment list (AC-037)", () => {
+  it("[AC-037] loads the flat comment list from GET /photos/{id}/comments, attributed to its author", async () => {
+    mockComments({
+      "p-7742": [
+        {
+          id: "c-1",
+          photo_id: "p-7742",
+          comment: "That light is doing all the work.",
+          author_username: "tomas.lindqvist",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+
+    renderPhotoDetail();
+
+    await waitFor(() => {
+      expect(getMock).toHaveBeenCalledWith(
+        "/photos/{id}/comments",
+        expect.objectContaining({ params: { path: { id: "p-7742" } } }),
+      );
+    });
+    expect(await screen.findByText("That light is doing all the work.")).toBeInTheDocument();
+    expect(screen.getByText("@tomas.lindqvist")).toBeInTheDocument();
+  });
+
+  it("[AC-037] shows the empty-comments message when the photo has none yet", async () => {
+    mockComments({ "p-7742": [] });
+
+    renderPhotoDetail();
+
+    expect(await screen.findByText("No comments yet")).toBeInTheDocument();
+  });
+
+  it("[AC-037] shows an error state when the comment list fails to load", async () => {
+    mockComments({ "p-7742": "error" });
+
+    renderPhotoDetail();
+
+    expect(await screen.findByText("Comments didn't load")).toBeInTheDocument();
+  });
+
+  it("[AC-037] submitting a comment within the limit posts it and shows it attributed to me", async () => {
+    mockComments({ "p-7742": [] });
+    postMock.mockResolvedValue({
+      data: {
+        id: "c-new",
+        photo_id: "p-7742",
+        comment: "Great shot!",
+        author_username: "sana.ruiz",
+        created_at: new Date().toISOString(),
+      },
+      response: { status: 201 },
+    });
+
+    renderPhotoDetail();
+    await screen.findByText("No comments yet");
+
+    fireEvent.change(screen.getByLabelText("Add a comment as @sana.ruiz"), {
+      target: { value: "Great shot!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Great shot!")).toBeInTheDocument();
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/photos/{id}/comments",
+      expect.objectContaining({
+        params: { path: { id: "p-7742" } },
+        body: { comment: "Great shot!" },
+      }),
+    );
+    expect(screen.getByText("@sana.ruiz")).toBeInTheDocument();
+  });
+});
+
+describe("PhotoDetail - comment validation (AC-038)", () => {
+  it("[AC-038] rejects an empty comment and states the length rule", async () => {
+    mockComments({ "p-7742": [] });
+
+    renderPhotoDetail();
+    await screen.findByText("No comments yet");
+
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+
+    expect(
+      screen.getByText("Write something first. A comment can't be empty."),
+    ).toBeInTheDocument();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-038] rejects a comment longer than the limit and states the length rule", async () => {
+    mockComments({ "p-7742": [] });
+
+    renderPhotoDetail();
+    await screen.findByText("No comments yet");
+
+    const tooLong = "x".repeat(2201);
+    fireEvent.change(screen.getByLabelText("Add a comment as @sana.ruiz"), {
+      target: { value: tooLong },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+
+    expect(
+      screen.getByText("That comment is 2201 characters. Trim it to 2200 or fewer and post again."),
+    ).toBeInTheDocument();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("[AC-038] shows the server's length-rule message when the post is rejected", async () => {
+    mockComments({ "p-7742": [] });
+    postMock.mockResolvedValue({
+      data: undefined,
+      response: {
+        status: 422,
+        clone: () => ({
+          json: () => Promise.resolve({ detail: "Comment must be 2200 characters or fewer." }),
+        }),
+      },
+    });
+
+    renderPhotoDetail();
+    await screen.findByText("No comments yet");
+
+    fireEvent.change(screen.getByLabelText("Add a comment as @sana.ruiz"), {
+      target: { value: "A fine comment." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Comment must be 2200 characters or fewer.")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("PhotoDetail - delete a comment (AC-039)", () => {
+  it("[AC-039] deletes a comment I made and removes it from the list", async () => {
+    mockComments({
+      "p-7742": [
+        {
+          id: "c-mine",
+          photo_id: "p-7742",
+          comment: "My own words.",
+          author_username: "sana.ruiz",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "c-mine", deleted: true },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+    expect(await screen.findByText("My own words.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete this comment?")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("alertdialog").querySelector("button"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("My own words.")).not.toBeInTheDocument();
+    });
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/comments/{id}",
+      expect.objectContaining({ params: { path: { id: "c-mine" } } }),
+    );
+  });
+
+  it("[AC-039] deletes a comment on a photo I own, even though someone else wrote it", async () => {
+    mockComments({
+      "p-7742": [],
+      "p-7698": [
+        {
+          id: "c-other",
+          photo_id: "p-7698",
+          comment: "Nice glaze.",
+          author_username: "mira.kalnins",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+    deleteMock.mockResolvedValue({
+      data: { id: "c-other", deleted: true },
+      response: { status: 200 },
+    });
+
+    renderPhotoDetail();
+    openOwnPhoto();
+
+    expect(await screen.findByText("Nice glaze.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete (your photo)" }));
+    fireEvent.click(screen.getByRole("alertdialog").querySelector("button"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Nice glaze.")).not.toBeInTheDocument();
+    });
+    expect(deleteMock).toHaveBeenCalledWith(
+      "/comments/{id}",
+      expect.objectContaining({ params: { path: { id: "c-other" } } }),
+    );
+  });
+
+  it("[AC-039] shows an error and keeps the comment when the delete call fails", async () => {
+    mockComments({
+      "p-7742": [
+        {
+          id: "c-mine",
+          photo_id: "p-7742",
+          comment: "My own words.",
+          author_username: "sana.ruiz",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+    deleteMock.mockRejectedValue(new Error("network down"));
+
+    renderPhotoDetail();
+    expect(await screen.findByText("My own words.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("alertdialog").querySelector("button"));
+
+    await waitFor(() => {
+      expect(screen.getByText("That comment could not be deleted. Try again.")).toBeInTheDocument();
+    });
+    expect(screen.getByText("My own words.")).toBeInTheDocument();
+  });
+});
+
 describe("PhotoDetail - like a photo (AC-034, AC-035, AC-036)", () => {
   it("[AC-034] liking an unliked photo calls POST /photos/{id}/likes and shows the increased count and liked state", async () => {
     postMock.mockResolvedValue({

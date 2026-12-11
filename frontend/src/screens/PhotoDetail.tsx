@@ -29,8 +29,25 @@ const RING = "inset 0 0 0 1px rgba(28,24,18,0.13)";
 const HAIR = "rgba(28,24,18,0.13)";
 const SURFACE = "rgba(255,255,255,0.46)";
 const SUNKEN = "rgba(28,24,18,0.05)";
-const COMMENT_LIMIT = 500;
+// AC-038: the length rule told to the caller must match what the API enforces
+// (COMMENT_MAX_LENGTH in backend/app/errors.py), so the client-side check and the
+// server's rejection state the same limit.
+const COMMENT_LIMIT = 2200;
 const ME = "sana.ruiz";
+
+function formatWhen(iso) {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+// Maps a CommentResponse from the generated client to the shape the comment list
+// renders (AC-037: attributed to its author, in the flat list).
+function toComment(c) {
+  return { id: c.id, author: c.author_username, body: c.comment, when: formatWhen(c.created_at) };
+}
 
 const REASONS = [
   "Nudity or sexual content",
@@ -167,13 +184,9 @@ export default function Screen() {
   const navigate = useNavigate();
   const [photos, setPhotos] = React.useState(PHOTOS);
   const [activeId, setActiveId] = React.useState("p-7742");
-  const [commentMap, setCommentMap] = React.useState(() => {
-    const m = {};
-    PHOTOS.forEach((p) => {
-      m[p.id] = p.comments;
-    });
-    return m;
-  });
+  // AC-037: the comment list on a photo always comes from GET /photos/{id}/comments,
+  // never from the mock, so it is populated by the effect below.
+  const [commentMap, setCommentMap] = React.useState({});
   const [loadState, setLoadState] = React.useState({});
   const loadStateRef = React.useRef(loadState);
   const updateLoadState = React.useCallback((updater) => {
@@ -192,7 +205,7 @@ export default function Screen() {
   const [report, setReport] = React.useState(null);
   const [reported, setReported] = React.useState(["comment:c-3103"]);
   const [toast, setToast] = React.useState("");
-  const failures = React.useRef({ "p-7655": 1 });
+  const [postBusy, setPostBusy] = React.useState(false);
   const [detailByIdState, setDetailByIdState] = React.useState({});
 
   const photo = photos.find((p) => p.id === activeId);
@@ -235,19 +248,31 @@ export default function Screen() {
     };
   }, [activeId]);
 
+  // AC-037: the flat, non-threaded comment list on a photo comes from
+  // GET /photos/{id}/comments through the generated client. A failed or empty
+  // response is told apart below (error vs. the "no comments yet" empty state).
   React.useEffect(() => {
-    if (loadStateRef.current[activeId] === "ready") return;
+    let cancelled = false;
     updateLoadState((s) => ({ ...s, [activeId]: "loading" }));
-    const t = setTimeout(() => {
-      const left = failures.current[activeId] || 0;
-      if (left > 0) {
-        failures.current[activeId] = left - 1;
-        updateLoadState((s) => ({ ...s, [activeId]: "error" }));
-      } else {
-        updateLoadState((s) => ({ ...s, [activeId]: "ready" }));
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/photos/{id}/comments", {
+          params: { path: { id: activeId } },
+        });
+        if (cancelled) return;
+        if (response.status === 200 && data) {
+          setCommentMap((m) => ({ ...m, [activeId]: (data.comments || []).map(toComment) }));
+          updateLoadState((s) => ({ ...s, [activeId]: "ready" }));
+        } else {
+          updateLoadState((s) => ({ ...s, [activeId]: "error" }));
+        }
+      } catch {
+        if (!cancelled) updateLoadState((s) => ({ ...s, [activeId]: "error" }));
       }
-    }, 420);
-    return () => clearTimeout(t);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [activeId, tick, updateLoadState]);
 
   React.useEffect(() => {
@@ -297,7 +322,12 @@ export default function Screen() {
     }
   };
 
-  const postComment = (e) => {
+  // AC-037: a comment within the length limit is posted through
+  // POST /photos/{id}/comments and appears in the flat list attributed to the caller.
+  // AC-038: an empty comment, or one longer than the limit, is rejected and told the
+  // length rule - checked here before the call, and again from the server's own
+  // rejection if it ever disagrees.
+  const postComment = async (e) => {
     e.preventDefault();
     const body = draft.trim();
     if (!body) {
@@ -315,15 +345,30 @@ export default function Screen() {
       return;
     }
     setDraftError("");
-    setCommentMap((m) => ({
-      ...m,
-      [activeId]: [
-        ...(m[activeId] || []),
-        { id: "c-" + Date.now(), author: ME, body, when: "Just now" },
-      ],
-    }));
-    setDraft("");
-    setToast("Comment posted.");
+    setPostBusy(true);
+    try {
+      const { data, response } = await api.POST("/photos/{id}/comments", {
+        params: { path: { id: activeId } },
+        body: { comment: body },
+      });
+      if (response.status === 201 && data) {
+        setCommentMap((m) => ({ ...m, [activeId]: [...(m[activeId] || []), toComment(data)] }));
+        setDraft("");
+        setToast("Comment posted.");
+      } else {
+        let detail = "";
+        try {
+          detail = String((await response.clone().json())?.detail || "");
+        } catch {
+          detail = "";
+        }
+        setDraftError(detail || "That comment could not be posted. Try again.");
+      }
+    } catch {
+      setDraftError("That comment could not be posted. Try again.");
+    } finally {
+      setPostBusy(false);
+    }
   };
 
   // AC-025: deleting a photo you own calls DELETE /photos/{id}; once the API confirms
@@ -352,12 +397,29 @@ export default function Screen() {
         setDeleteBusy(false);
       }
     } else {
-      setCommentMap((m) => ({
-        ...m,
-        [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id),
-      }));
-      setToast("Comment deleted.");
-      setConfirm(null);
+      // AC-039: deleting a comment I made, or one on a photo I own, calls
+      // DELETE /comments/{id}; once it confirms, the comment is removed from the list.
+      setDeleteBusy(true);
+      setDeleteError("");
+      try {
+        const { response } = await api.DELETE("/comments/{id}", {
+          params: { path: { id: confirm.id } },
+        });
+        if (response.status === 200) {
+          setCommentMap((m) => ({
+            ...m,
+            [activeId]: (m[activeId] || []).filter((c) => c.id !== confirm.id),
+          }));
+          setToast("Comment deleted.");
+          setConfirm(null);
+        } else {
+          setDeleteError("That comment could not be deleted. Try again.");
+        }
+      } catch {
+        setDeleteError("That comment could not be deleted. Try again.");
+      } finally {
+        setDeleteBusy(false);
+      }
     }
   };
 
@@ -504,7 +566,7 @@ export default function Screen() {
                   ? "The display and thumbnail versions are removed from storage, and the photo leaves your profile and every feed. This can't be undone."
                   : "It disappears from this photo for everyone who reads the comments."}
               </p>
-              {confirm.kind === "photo" && deleteError && (
+              {deleteError && (
                 <p
                   role="alert"
                   className="mt-[6px] flex items-start gap-[6px]"
@@ -518,20 +580,22 @@ export default function Screen() {
                   className="sm343-focus sm343-tap"
                   style={primaryBtn}
                   onClick={runConfirm}
-                  disabled={confirm.kind === "photo" && deleteBusy}
+                  disabled={deleteBusy}
                   autoFocus
                 >
                   {confirm.kind === "photo"
                     ? deleteBusy
                       ? "Deleting…"
                       : "Delete photo"
-                    : "Delete comment"}
+                    : deleteBusy
+                      ? "Deleting…"
+                      : "Delete comment"}
                 </Button>
                 <Button
                   variant="ghost"
                   className="sm343-focus sm343-tap"
                   style={{ borderRadius: "8px", color: brand.neutralColor }}
-                  disabled={confirm.kind === "photo" && deleteBusy}
+                  disabled={deleteBusy}
                   onClick={() => {
                     setConfirm(null);
                     setDeleteError("");
@@ -781,8 +845,13 @@ export default function Screen() {
                       >
                         {draft.length} / {COMMENT_LIMIT}
                       </span>
-                      <Button type="submit" className="sm343-focus sm343-tap" style={primaryBtn}>
-                        Post comment
+                      <Button
+                        type="submit"
+                        className="sm343-focus sm343-tap"
+                        style={primaryBtn}
+                        disabled={postBusy}
+                      >
+                        {postBusy ? "Posting…" : "Post comment"}
                       </Button>
                     </div>
                   </form>

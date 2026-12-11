@@ -105,6 +105,160 @@
         ]
       }
     },
+    "/photos/{id}/comments": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "List Comments",
+        "operationId": "list_comments_photos__id__comments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Add Comment",
+        "operationId": "add_comment_photos__id__comments_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCommentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such photo."
+          },
+          "422": {
+            "description": "Comment cannot be empty."
+          }
+        }
+      }
+    },
+    "/comments/{id}": {
+      "delete": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Delete Comment",
+        "operationId": "delete_comment_comments__id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteCommentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such comment."
+          },
+          "403": {
+            "description": "You can only delete your own comment, or a comment on your own photo."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/verify": {
       "get": {
         "tags": [
@@ -1086,6 +1240,20 @@
   },
   "components": {
     "schemas": {
+      "AddCommentRequest": {
+        "properties": {
+          "comment": {
+            "type": "string",
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "title": "AddCommentRequest",
+        "description": "What POST /photos/{id}/comments accepts: the caller's plain-text comment\n(AC-037). A comment longer than the allowed length, or an empty one, is rejected\nwith COMMENT_TOO_LONG or COMMENT_EMPTY (AC-038) rather than enforced here, so the\nerror response can state the length rule."
+      },
       "AvatarUploadResponse": {
         "properties": {
           "avatarUrl": {
@@ -1157,6 +1325,58 @@
         ],
         "title": "Body_upload_photo_photos_post"
       },
+      "CommentListResponse": {
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/CommentResponse"
+            },
+            "type": "array",
+            "title": "Comments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comments"
+        ],
+        "title": "CommentListResponse",
+        "description": "What GET /photos/{id}/comments returns: the photo's comments in a flat,\nnon-threaded list (AC-037)."
+      },
+      "CommentResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "photoId": {
+            "type": "string",
+            "title": "Photoid"
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment"
+          },
+          "authorUsername": {
+            "type": "string",
+            "title": "Authorusername"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "photoId",
+          "comment",
+          "authorUsername",
+          "createdAt"
+        ],
+        "title": "CommentResponse",
+        "description": "One comment on a photo, as it appears in the flat (non-threaded) list on that\nphoto, attributed to its author (AC-037)."
+      },
       "CurrentUser": {
         "properties": {
           "id": {
@@ -1213,6 +1433,25 @@
         "type": "object",
         "title": "DeleteAccountResponse",
         "description": "What DELETE /me returns once the account, profile, photos and personal data are\nremoved or anonymised and the caller's sessions are revoked (AC-014)."
+      },
+      "DeleteCommentResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DeleteCommentResponse",
+        "description": "What DELETE /comments/{id} returns once the comment is removed from the list\n(AC-039)."
       },
       "DeletePhotoResponse": {
         "properties": {

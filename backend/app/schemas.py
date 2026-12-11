@@ -248,3 +248,38 @@ class UnfollowResponse(ApiModel):
 
     username: str
     following: bool = False
+
+
+class AddCommentRequest(ApiModel):
+    """What POST /photos/{id}/comments accepts: the caller's plain-text comment
+    (AC-037). A comment longer than the allowed length, or an empty one, is rejected
+    with COMMENT_TOO_LONG or COMMENT_EMPTY (AC-038) rather than enforced here, so the
+    error response can state the length rule."""
+
+    comment: str
+
+
+class CommentResponse(ApiModel):
+    """One comment on a photo, as it appears in the flat (non-threaded) list on that
+    photo, attributed to its author (AC-037)."""
+
+    id: str
+    photo_id: str
+    comment: str
+    author_username: str
+    created_at: datetime
+
+
+class CommentListResponse(ApiModel):
+    """What GET /photos/{id}/comments returns: the photo's comments in a flat,
+    non-threaded list (AC-037)."""
+
+    comments: list[CommentResponse]
+
+
+class DeleteCommentResponse(ApiModel):
+    """What DELETE /comments/{id} returns once the comment is removed from the list
+    (AC-039)."""
+
+    id: str
+    deleted: bool = True
