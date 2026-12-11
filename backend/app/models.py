@@ -14,6 +14,7 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     username: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
     age_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

@@ -324,6 +324,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Users
+         * @description Search public profiles by username or name (AC-040). A term matching no public
+         *     profile returns an empty list, the empty-state of AC-041, not an error.
+         */
+        get: operations["search_users_search_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -620,6 +641,18 @@ export interface components {
              * @default true
              */
             passwordReset: boolean;
+        };
+        /**
+         * SearchUsersResponse
+         * @description What GET /search/users returns: public profiles whose username or name matches
+         *     the search term (AC-040). An empty list is the no-results empty-state of AC-041,
+         *     not an error.
+         */
+        SearchUsersResponse: {
+            /** Profiles */
+            profiles: components["schemas"]["PublicProfileResponse"][];
+            /** Emptystatemessage */
+            emptyStateMessage?: string | null;
         };
         /** SignupRequest */
         SignupRequest: {
@@ -1383,6 +1416,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_users_search_users_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchUsersResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -29,6 +29,7 @@ from app.routers import (
     users,
 )
 from app.routers import auth as auth_verification
+from app.routers.users import search_router
 from app.seed import seed_from_env
 from app.services import configured_services
 
@@ -105,6 +106,7 @@ app.include_router(profile.router)
 app.include_router(sessions.router)
 app.include_router(signup.router)
 app.include_router(users.router)
+app.include_router(search_router)
 
 
 @app.get("/health")

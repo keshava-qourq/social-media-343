@@ -188,6 +188,15 @@ class FeedResponse(ApiModel):
     empty_state_message: str | None = None
 
 
+class SearchUsersResponse(ApiModel):
+    """What GET /search/users returns: public profiles whose username or name matches
+    the search term (AC-040). An empty list is the no-results empty-state of AC-041,
+    not an error."""
+
+    profiles: list[PublicProfileResponse]
+    empty_state_message: str | None = None
+
+
 class FollowResponse(ApiModel):
     """What POST /users/{username}/follow returns (AC-027). Following your own username
     is a no-op (AC-029): `following` reads false and no relationship is created."""

@@ -873,6 +873,50 @@
         }
       }
     },
+    "/search/users": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Search Users",
+        "description": "Search public profiles by username or name (AC-040). A term matching no public\nprofile returns an empty list, the empty-state of AC-041, not an error.",
+        "operationId": "search_users_search_users_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchUsersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -1411,6 +1455,34 @@
         "type": "object",
         "title": "ResetPasswordResponse",
         "description": "What POST /auth/password/reset returns once the password hash is updated and the\naccount's prior sessions are revoked (AC-010, AC-009)."
+      },
+      "SearchUsersResponse": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/PublicProfileResponse"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "emptyStateMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emptystatemessage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profiles"
+        ],
+        "title": "SearchUsersResponse",
+        "description": "What GET /search/users returns: public profiles whose username or name matches\nthe search term (AC-040). An empty list is the no-results empty-state of AC-041,\nnot an error."
       },
       "SignupRequest": {
         "properties": {

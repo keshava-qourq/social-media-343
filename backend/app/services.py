@@ -409,6 +409,24 @@ def following_count(session: Session, user_id: str) -> int:
     )
 
 
+def search_users(session: Session, term: str) -> list[User]:
+    """Public profiles whose username or name contains `term`, case-insensitively
+    (AC-040). A banned or deleted account never appears (same visibility rule as
+    `get_public_profile`); a term matching no visible user returns an empty list, the
+    empty-state of AC-041, not an error."""
+    pattern = f"%{term.strip()}%"
+    query = (
+        select(User)
+        .where(
+            User.is_banned.is_(False),
+            User.is_deleted.is_(False),
+            (User.username.ilike(pattern) | User.name.ilike(pattern)),
+        )
+        .order_by(User.username)
+    )
+    return list(session.scalars(query).all())
+
+
 def get_public_profile(session: Session, username: str) -> User:
     """The public profile of `username` (AC-016), or USER_NOT_FOUND when there is none,
     or when the account is banned or deleted (AC-016's "hidden if banned or deleted")."""
