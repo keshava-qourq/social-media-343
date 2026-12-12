@@ -27,6 +27,7 @@ from app.services import (
     THUMBNAIL_MAX_DIMENSION,
     _resize_image,
     like_photo,
+    photo_url,
     photo_like_count,
     process_photo_image,
     unlike_photo,
@@ -114,17 +115,15 @@ def test_ac023_an_image_already_smaller_than_the_limit_is_never_upscaled() -> No
     assert resized.size == (100, 80)
 
 
-def test_ac023_uses_the_configured_s3_bucket_and_credentials(
+def test_ac023_uses_the_configured_s3_bucket_and_the_servers_role(
     session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user = _make_user(session)
     photo = _make_photo(session, user)
     content = _real_jpeg_bytes(width=800, height=600)
 
-    monkeypatch.setenv("S3_BUCKET_NAME", "photos-bucket")
+    monkeypatch.setenv("S3_BUCKET", "photos-bucket")
     monkeypatch.setenv("AWS_REGION", "eu-west-1")
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "example-access-key-id")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "example-secret-access-key")
 
     calls: list[dict[str, object]] = []
 
@@ -145,20 +144,18 @@ def test_ac023_uses_the_configured_s3_bucket_and_credentials(
 
     assert photo.status == READY_PHOTO_STATUS
     assert photo.display_url is not None
-    assert photo.display_url.startswith("https://photos-bucket.s3.eu-west-1.amazonaws.com/")
-    assert photo.display_url.endswith("display.jpg")
+    assert photo.display_url == f"s3:{photo.id}/display.jpg"
     assert len(calls) == 2
     assert {call["Bucket"] for call in calls} == {"photos-bucket"}
     assert created_with["service_name"] == "s3"
-    assert created_with["aws_access_key_id"] == "example-access-key-id"
-    assert created_with["aws_secret_access_key"] == "example-secret-access-key"
+    assert "aws_access_key_id" not in created_with and "aws_secret_access_key" not in created_with
     assert created_with["region_name"] == "eu-west-1"
 
 
 def test_ac023_without_a_configured_bucket_a_local_placeholder_url_is_used(
     session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("S3_BUCKET_NAME", raising=False)
+    monkeypatch.delenv("S3_BUCKET", raising=False)
     user = _make_user(session)
     photo = _make_photo(session, user)
     content = _real_jpeg_bytes(width=800, height=600)
@@ -253,3 +250,33 @@ def test_ac036_unliking_a_nonexistent_photo_is_rejected(session: Session) -> Non
         unlike_photo(session, liker, str(uuid4()))
 
     assert excinfo.value.status_code == 404
+
+
+def test_ac023_a_stored_s3_key_is_shown_as_a_presigned_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("S3_BUCKET", "photos-bucket")
+    asked: dict[str, object] = {}
+
+    class _FakeS3Client:
+        def generate_presigned_url(self, operation: str, **kwargs: object) -> str:
+            asked.update(operation=operation, **kwargs)
+            return "https://signed.example/photo"
+
+    monkeypatch.setattr("app.services.boto3.client", lambda *a, **k: _FakeS3Client())
+
+    assert photo_url("s3:abc/display.jpg") == "https://signed.example/photo"
+    assert asked["operation"] == "get_object"
+    assert asked["Params"] == {"Bucket": "photos-bucket", "Key": "abc/display.jpg"}
+
+
+def test_ac023_a_local_path_or_missing_url_is_shown_as_it_is() -> None:
+    assert photo_url("/static/photos/abc/display.jpg") == "/static/photos/abc/display.jpg"
+    assert photo_url(None) is None
+
+
+def test_ac023_the_code_reads_the_bucket_name_the_platform_sets() -> None:
+    # The platform writes S3_BUCKET on the server. Any other name is never set there.
+    import app.services as services
+
+    assert services._S3_BUCKET_ENV == "S3_BUCKET"  # noqa: SLF001

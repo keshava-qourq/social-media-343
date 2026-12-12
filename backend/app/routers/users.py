@@ -22,6 +22,7 @@ from app.schemas import (
 from app.services import (
     DEFAULT_PHOTO_PAGE_SIZE,
     follower_count,
+    photo_url,
     following_count,
     get_public_profile,
     get_user_photo_page,
@@ -66,7 +67,7 @@ def get_user_photos(
     return PhotoGridResponse(
         photos=[
             PhotoThumbnail(
-                id=photo.id, thumbnail_url=photo.thumbnail_url, created_at=photo.created_at
+                id=photo.id, thumbnail_url=photo_url(photo.thumbnail_url), created_at=photo.created_at
             )
             for photo in photos
         ],

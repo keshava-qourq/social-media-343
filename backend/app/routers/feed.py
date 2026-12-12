@@ -16,7 +16,7 @@ from app.auth import current_user
 from app.database import get_db
 from app.models import User
 from app.schemas import FeedPhoto, FeedResponse
-from app.services import DEFAULT_FEED_PAGE_SIZE, EMPTY_FEED_MESSAGE, get_feed_page
+from app.services import DEFAULT_FEED_PAGE_SIZE, EMPTY_FEED_MESSAGE, get_feed_page, photo_url
 
 router = APIRouter(tags=["Feed"])
 
@@ -33,7 +33,7 @@ def get_feed(
         FeedPhoto(
             id=entry.photo.id,
             author_username=entry.author_username,
-            thumbnail_url=entry.photo.thumbnail_url,
+            thumbnail_url=photo_url(entry.photo.thumbnail_url),
             caption=entry.photo.caption,
             like_count=entry.like_count,
             comment_count=entry.comment_count,
