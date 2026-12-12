@@ -39,7 +39,7 @@ function mockProfileApi({
     .mockReset()
     .mockImplementation((url: string, options?: { params?: { path?: { username?: string } } }) => {
       if (url === "/auth/me") {
-        return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
+        return Promise.resolve({ data: { id: "u-1", username: "lina.ferraro" }, response: { status: 200 } });
       }
       if (url === "/users/{username}") {
         return Promise.resolve({
@@ -331,7 +331,7 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
     getMock.mockImplementation(
       (url: string, options?: { params?: { path?: { username?: string } } }) => {
         if (url === "/auth/me")
-          return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
+          return Promise.resolve({ data: { id: "u-1", username: "lina.ferraro" }, response: { status: 200 } });
         if (url === "/users/{username}") {
           return Promise.resolve({
             data: {
@@ -517,7 +517,7 @@ async function openOtherProfile() {
   getMock.mockImplementation(
     (url: string, options?: { params?: { path?: { username?: string } } }) => {
       if (url === "/auth/me")
-        return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
+        return Promise.resolve({ data: { id: "u-1", username: "lina.ferraro" }, response: { status: 200 } });
       if (url === "/users/{username}") {
         return Promise.resolve({
           data: {

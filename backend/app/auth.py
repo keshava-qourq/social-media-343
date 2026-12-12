@@ -56,6 +56,7 @@ class LoginResponse(ApiModel):
 
 class CurrentUser(ApiModel):
     id: str
+    username: str
     email: str
     role: str
     bio: str | None = None
@@ -248,6 +249,7 @@ def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> L
 def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
     return CurrentUser(
         id=str(getattr(user, _KEY)),
+        username=user.username,
         email=user.email,
         role=user.role,
         bio=user.bio,
