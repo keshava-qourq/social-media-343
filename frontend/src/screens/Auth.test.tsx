@@ -541,7 +541,7 @@ describe("Auth - reset password link", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Use at least 8 characters, including one number."),
+        screen.getByText("Use at least 8 characters, with a lowercase letter, an uppercase letter and a number."),
       ).toBeInTheDocument();
     });
     expect(postMock).not.toHaveBeenCalled();

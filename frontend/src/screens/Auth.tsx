@@ -322,7 +322,7 @@ export default function Screen() {
       errs.username = "Usernames are 3 to 20 characters: letters, numbers, dots and underscores.";
     if (!isEmail(signup.email)) errs.email = "Enter your email address, like name@example.com.";
     if (signup.password.length < 8 || !/\d/.test(signup.password))
-      errs.password = "Use at least 8 characters, including one number.";
+      errs.password = "Use at least 8 characters, with a lowercase letter, an uppercase letter and a number.";
     if (!signup.age)
       errs.age = "The minimum age to sign up is 13. Tick the box to confirm you are 13 or older.";
     setErrors(errs);
@@ -363,7 +363,7 @@ export default function Screen() {
             age: "The minimum age to sign up is 13. Tick the box to confirm you are 13 or older.",
           });
         } else {
-          setErrors({ password: "Use at least 8 characters, including one number." });
+          setErrors({ password: "Use at least 8 characters, with a lowercase letter, an uppercase letter and a number." });
         }
       } else {
         setFormError("Something went wrong creating your account. Try again.");
@@ -410,7 +410,7 @@ export default function Screen() {
     e.preventDefault();
     const errs = {};
     if (newPass.password.length < 8 || !/\d/.test(newPass.password))
-      errs.np = "Use at least 8 characters, including one number.";
+      errs.np = "Use at least 8 characters, with a lowercase letter, an uppercase letter and a number.";
     if (newPass.confirm !== newPass.password) errs.nc = "The two passwords don't match yet.";
     setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -781,7 +781,7 @@ export default function Screen() {
                     <Field
                       id="su-password"
                       label="Password"
-                      hint="At least 8 characters, including one number."
+                      hint="At least 8 characters, with a lowercase letter, an uppercase letter and a number."
                       error={errors.password}
                     >
                       <Inp
@@ -1043,7 +1043,7 @@ export default function Screen() {
                     <Field
                       id="np"
                       label="New password"
-                      hint="At least 8 characters, including one number."
+                      hint="At least 8 characters, with a lowercase letter, an uppercase letter and a number."
                       error={errors.np}
                     >
                       <Inp

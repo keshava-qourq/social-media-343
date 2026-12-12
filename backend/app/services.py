@@ -103,14 +103,18 @@ THUMBNAIL_MAX_DIMENSION = 320
 _IMAGE_JPEG_QUALITY = 85
 
 # S3 configuration (AC-023: "using configured storage credentials"). No bucket is
-# reachable from this sandbox, so when S3_BUCKET_NAME is unset the generated versions
+# reachable from this sandbox, so when S3_BUCKET is unset the generated versions
 # are stored under a local path instead, the same way send_verification_email logs
 # instead of calling a live provider when no email service is configured.
-_S3_BUCKET_ENV = "S3_BUCKET_NAME"
+# The platform sets S3_BUCKET and AWS_REGION on the server and gives it an instance role,
+# so the client is built with no keys: boto3 finds the role's credentials by itself.
+_S3_BUCKET_ENV = "S3_BUCKET"
 _S3_REGION_ENV = "AWS_REGION"
-_S3_ACCESS_KEY_ENV = "AWS_ACCESS_KEY_ID"  # noqa: S105
-_S3_SECRET_KEY_ENV = "AWS_SECRET_ACCESS_KEY"  # noqa: S105
 _S3_ENDPOINT_ENV = "S3_ENDPOINT_URL"
+# A stored photo URL that starts with this is an S3 object key, not a link: the bucket is
+# private, so a short-lived presigned link is made each time the photo is read.
+_S3_KEY_PREFIX = "s3:"
+_PRESIGNED_URL_SECONDS = 3600
 # How many photo thumbnails a page of GET /users/{username}/photos returns by default.
 DEFAULT_PHOTO_PAGE_SIZE = 30
 # How many photos a page of GET /feed returns by default.
@@ -827,20 +831,19 @@ def _has_valid_image_signature(content: bytes) -> bool:
 
 
 def _s3_client():  # noqa: ANN202
-    """An S3 client built from the configured credentials (AC-023)."""
+    """An S3 client with no keys of its own: the server's role supplies them (AC-023)."""
     return boto3.client(
         "s3",
-        aws_access_key_id=os.getenv(_S3_ACCESS_KEY_ENV),
-        aws_secret_access_key=os.getenv(_S3_SECRET_KEY_ENV),
         region_name=os.getenv(_S3_REGION_ENV),
         endpoint_url=os.getenv(_S3_ENDPOINT_ENV) or None,
     )
 
 
 def _upload_to_s3(key: str, data: bytes, content_type: str) -> str:
-    """Store `data` at `key` in the configured S3 bucket (AC-023), returning its URL.
+    """Store `data` at `key` in the configured S3 bucket (AC-023), returning what to save.
 
-    No bucket is reachable from this sandbox: when S3_BUCKET_NAME is unset, a local
+    With a bucket, that is `s3:<key>`; `photo_url` turns it into a presigned link when the
+    photo is read. No bucket is reachable from this sandbox: when S3_BUCKET is unset, a local
     path stands in instead (see the module-level comment by `_S3_BUCKET_ENV`), so a
     deployment that sets the bucket and its credentials is the only thing that changes
     to make this a real upload.
@@ -850,8 +853,22 @@ def _upload_to_s3(key: str, data: bytes, content_type: str) -> str:
         return f"/static/photos/{key}"
     client = _s3_client()
     client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
-    region = os.getenv(_S3_REGION_ENV, "us-east-1")
-    return f"https://{bucket}.s3.{region}.amazonaws.com/{key}"
+    return f"{_S3_KEY_PREFIX}{key}"
+
+
+def photo_url(stored: str | None) -> str | None:
+    """The link a browser can open for a stored photo URL.
+
+    An `s3:<key>` value becomes a presigned link, because the bucket is private. Anything
+    else (a local path, an older full URL, nothing) is returned as it is."""
+    bucket = os.getenv(_S3_BUCKET_ENV)
+    if not stored or not stored.startswith(_S3_KEY_PREFIX) or not bucket:
+        return stored
+    return _s3_client().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": bucket, "Key": stored[len(_S3_KEY_PREFIX) :]},
+        ExpiresIn=_PRESIGNED_URL_SECONDS,
+    )
 
 
 def process_photo_image(session: Session, photo: Photo, content: bytes) -> None:
