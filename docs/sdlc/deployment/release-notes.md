@@ -3,6 +3,12 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## c7a5057bde40 — 2026-12-12
+
+**Commit:** `c7a5057`
+
+_Nothing delivered in this window._
+
 ## d6bb1e02cb5d — 2026-12-12
 
 **Commit:** `d6bb1e0`
