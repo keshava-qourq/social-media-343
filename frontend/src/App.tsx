@@ -57,6 +57,7 @@ export default function App() {
           <Route path="/photo-detail" element={<PhotoDetail />} />
           <Route path="/photo-detail/:id" element={<PhotoDetail />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/profile/:username" element={<Profile />} />
           <Route path="/discover" element={<Discover />} />
           <Route path="/admin-moderation" element={<AdminModeration />} />
           <Route path="*" element={<Navigate to="/auth" replace />} />

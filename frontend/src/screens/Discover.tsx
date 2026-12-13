@@ -5,7 +5,7 @@ import React from "react";
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate, useNavigateToPath } from "@/lib/navigate";
 import { DataList } from "@/blocks";
 import { api } from "@/api/client";
 
@@ -88,6 +88,7 @@ const toRgba = (hex, a) => {
 
 export default function Screen() {
   const navigate = useNavigate();
+  const navigateTo = useNavigateToPath();
   const fg = brand.primaryColor;
   const muted = brand.neutralColor;
   const accent = brand.accentColor;
@@ -351,7 +352,7 @@ export default function Screen() {
                   layout="rows"
                   state={listState}
                   emptyText={emptyMessage}
-                  onItemClick={() => navigate("profile")}
+                  onItemClick={(item) => navigateTo("/profile/" + encodeURIComponent(item.id))}
                 />
               </div>
             )}
