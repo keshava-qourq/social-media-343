@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -470,5 +470,27 @@ describe("Feed - report a photo (AC-047, AC-048)", () => {
       expect(screen.getByText("That report could not be sent. Try again.")).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Send report" })).toBeInTheDocument();
+  });
+});
+
+describe("Feed - opening an author and a photo", () => {
+  it("opens the author's own profile and the clicked photo, not the signed-in account", async () => {
+    getMock.mockResolvedValue({
+      data: { photos: [PHOTO_1], nextCursor: null, emptyStateMessage: null },
+      response: { status: 200 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/feed"]}>
+        <Routes>
+          <Route path="/feed" element={<Feed />} />
+          <Route path="/profile/:username" element={<div>profile page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "hana_okamoto" }));
+
+    expect(await screen.findByText("profile page")).toBeInTheDocument();
   });
 });

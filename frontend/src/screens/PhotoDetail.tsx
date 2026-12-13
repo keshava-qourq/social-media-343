@@ -6,7 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useParams } from "react-router-dom";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate, useNavigateToPath } from "@/lib/navigate";
 import { DataForm } from "@/blocks";
 import { api } from "@/api/client";
 
@@ -61,6 +61,7 @@ const CSS = `
 
 export default function Screen() {
   const navigate = useNavigate();
+  const navigateTo = useNavigateToPath();
   // The photo to show comes from the route (/photo-detail/:id) and from GET /photos/{id}.
   const { id: activeId } = useParams();
   const [me, setMe] = React.useState("");
@@ -679,7 +680,7 @@ export default function Screen() {
                   <button
                     className="sm343-focus block truncate font-semibold"
                     style={{ fontSize: "13px" }}
-                    onClick={() => navigate("profile")}
+                    onClick={() => navigateTo("/profile/" + encodeURIComponent(photo.owner))}
                   >
                     @{photo.owner}
                   </button>
