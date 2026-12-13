@@ -985,7 +985,7 @@ export default function Screen() {
                   view +
                   " has not posted a photo yet. Follow them and new photos appear in your feed."
             }
-            onItemClick={() => navigate("photo-detail")}
+            onItemClick={(item) => navigate("photo-detail/" + item.id)}
             actions={own ? [{ key: "delete", label: "Delete" }] : undefined}
             onAction={(key, item) => {
               if (key === "delete") {

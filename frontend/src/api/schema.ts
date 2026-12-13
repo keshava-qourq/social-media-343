@@ -854,6 +854,8 @@ export interface components {
             caption: string;
             /** Status */
             status: string;
+            /** Authorusername */
+            authorUsername: string;
             /** Displayurl */
             displayUrl?: string | null;
             /** Thumbnailurl */

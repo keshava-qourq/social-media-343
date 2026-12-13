@@ -105,6 +105,7 @@ def get_photo(
     session: Annotated[Session, Depends(get_db)],
 ) -> PhotoDetailResponse:
     found = get_photo_service(session, id)
+    owner = session.get(User, found.user_id)
     # display_url and thumbnail_url come straight from the resize job (US-010,
     # app/services.py process_photo_image), null until processing finishes or if it
     # failed (AC-024).
@@ -112,6 +113,7 @@ def get_photo(
         id=found.id,
         caption=found.caption,
         status=found.status,
+        author_username=owner.username if owner else "",
         display_url=photo_url(found.display_url),
         thumbnail_url=photo_url(found.thumbnail_url),
         like_count=photo_like_count(session, found.id),
