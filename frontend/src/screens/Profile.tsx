@@ -265,8 +265,8 @@ export default function Screen() {
 
   const items = list.map((ph) => ({
     id: ph.id,
-    title: formatDate(ph.created_at),
-    image: ph.thumbnail_url || undefined,
+    title: formatDate(ph.createdAt),
+    image: ph.thumbnailUrl || undefined,
   }));
 
   // AC-027 / AC-028: following and unfollowing call the API (never just a local
@@ -345,8 +345,8 @@ export default function Screen() {
       if (response.status === 201 && data) {
         const fresh = {
           id: data.id,
-          thumbnail_url: null,
-          created_at: new Date().toISOString(),
+          thumbnailUrl: null,
+          createdAt: new Date().toISOString(),
         };
         setPhotos((prev) => [fresh, ...prev]);
         setUploadOpen(false);
