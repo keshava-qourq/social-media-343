@@ -389,7 +389,7 @@ export default function Screen() {
 
                     <button
                       type="button"
-                      onClick={() => navigate("photo-detail/" + p.id)}
+                      onClick={() => navigate("photo-detail")}
                       className="block w-full"
                       aria-label={"Open photo by " + p.authorUsername}
                     >
