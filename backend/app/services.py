@@ -460,6 +460,32 @@ def following_count(session: Session, user_id: str) -> int:
     )
 
 
+def follower_counts(session: Session, user_ids: list[str]) -> dict[str, int]:
+    """How many accounts follow each of `user_ids`, in a single aggregated query (used
+    by GET /search/users to avoid one follower-count query per matched profile)."""
+    if not user_ids:
+        return {}
+    rows = session.execute(
+        select(Follow.followed_id, func.count())
+        .where(Follow.followed_id.in_(user_ids))
+        .group_by(Follow.followed_id)
+    ).all()
+    return dict(rows)
+
+
+def following_counts(session: Session, user_ids: list[str]) -> dict[str, int]:
+    """How many accounts each of `user_ids` follows, in a single aggregated query (used
+    by GET /search/users to avoid one following-count query per matched profile)."""
+    if not user_ids:
+        return {}
+    rows = session.execute(
+        select(Follow.follower_id, func.count())
+        .where(Follow.follower_id.in_(user_ids))
+        .group_by(Follow.follower_id)
+    ).all()
+    return dict(rows)
+
+
 def search_users(session: Session, term: str) -> list[User]:
     """Public profiles whose username or name contains `term`, case-insensitively
     (AC-040). A banned or deleted account never appears (same visibility rule as
@@ -569,19 +595,29 @@ def get_feed_page(
     page = rows[:limit]
     next_cursor = page[-1][0].id if len(rows) > limit else None
 
-    entries = []
-    for photo, username in page:
-        like_count = (
-            session.scalar(select(func.count()).select_from(Like).where(Like.photo_id == photo.id))
-            or 0
+    photo_ids = [photo.id for photo, _ in page]
+    like_counts: dict[str, int] = {}
+    comment_counts: dict[str, int] = {}
+    if photo_ids:
+        like_counts = dict(
+            session.execute(
+                select(Like.photo_id, func.count())
+                .where(Like.photo_id.in_(photo_ids))
+                .group_by(Like.photo_id)
+            ).all()
         )
-        comment_count = (
-            session.scalar(
-                select(func.count()).select_from(Comment).where(Comment.photo_id == photo.id)
-            )
-            or 0
+        comment_counts = dict(
+            session.execute(
+                select(Comment.photo_id, func.count())
+                .where(Comment.photo_id.in_(photo_ids))
+                .group_by(Comment.photo_id)
+            ).all()
         )
-        entries.append(FeedEntry(photo, username, like_count, comment_count))
+
+    entries = [
+        FeedEntry(photo, username, like_counts.get(photo.id, 0), comment_counts.get(photo.id, 0))
+        for photo, username in page
+    ]
     return entries, next_cursor
 
 
@@ -744,7 +780,11 @@ def update_avatar(
     if len(content) > _AVATAR_MAX_SIZE_BYTES:
         raise HTTPException(*AVATAR_TOO_LARGE)
 
-    user.avatar_url = filename or user.avatar_url
+    stored_content_type = content_type or (
+        "image/png" if (filename or "").lower().endswith(".png") else "image/jpeg"
+    )
+    extension = ".png" if stored_content_type == "image/png" else ".jpg"
+    user.avatar_url = _upload_to_s3(f"avatars/{user.id}{extension}", content, stored_content_type)
     session.flush()
     return user
 

@@ -57,6 +57,12 @@ class LoginResponse(ApiModel):
 class CurrentUser(ApiModel):
     id: str
     email: str
+    # The screen that renders "my own profile" (Profile.tsx) has no other documented
+    # way to learn the signed-in caller's own username (GET /users/{username} needs one
+    # to look anything up in the first place), so it is carried here too: without it,
+    # every "my own" view (the upload button, the edit form, the delete-account flow)
+    # has to fall back to a guess instead of the real, signed-in account.
+    username: str
     role: str
     bio: str | None = None
     avatar_url: str | None = None
@@ -249,6 +255,7 @@ def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
     return CurrentUser(
         id=str(getattr(user, _KEY)),
         email=user.email,
+        username=user.username,
         role=user.role,
         bio=user.bio,
         avatar_url=user.avatar_url,

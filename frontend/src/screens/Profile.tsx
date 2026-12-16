@@ -2,10 +2,12 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
 
+import { useNavigate as useRouterNavigate } from "react-router-dom";
+
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate, toPath } from "@/lib/navigate";
 import { DataTable, DataList } from "@/blocks";
 import { PrivacyNotice } from "@/blocks/snippets";
 import { api } from "@/api/client";
@@ -76,6 +78,11 @@ const TABS = [
 
 export default function Screen() {
   const navigate = useNavigate();
+  // Opening a photo from the grid needs to carry the clicked photo's own id along to
+  // the Photo detail screen (PhotoDetail.tsx reads it from router state), which the
+  // route-slug-only `navigate` above cannot pass; react-router's own hook is used
+  // directly for that one case, never in place of `navigate` elsewhere.
+  const routerNavigate = useRouterNavigate();
   const fg = brand.primaryColor;
   const muted = brand.neutralColor;
   const accent = brand.accentColor;
@@ -138,6 +145,11 @@ export default function Screen() {
   const [deleteError, setDeleteError] = React.useState("");
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [sessionValid, setSessionValid] = React.useState(false);
+  // The signed-in caller's own, real username (GET /auth/me's `username`), once known.
+  // `view` starts at the demo fallback `ME` and is corrected to this the moment the
+  // session check below resolves, so "my own profile" means the real, signed-in
+  // account - not a hardcoded demo name - for every caller, real or seeded.
+  const [me, setMe] = React.useState(null);
 
   // AC-012 / AC-013: the session may have expired, been logged out elsewhere, or the
   // account may have been deactivated/banned since it was issued. The profile is
@@ -148,9 +160,12 @@ export default function Screen() {
     let cancelled = false;
     (async () => {
       try {
-        const { response } = await api.GET("/auth/me");
+        const { data, response } = await api.GET("/auth/me");
         if (cancelled) return;
         if (response.status === 200) {
+          const myUsername = (data && data.username) || ME;
+          setMe(myUsername);
+          setView((current) => (current === ME ? myUsername : current));
           setSessionValid(true);
         } else {
           clearSessionToken();
@@ -224,12 +239,12 @@ export default function Screen() {
   // Once the own profile has loaded, seed the edit form from it the first time (not
   // after the user has already started editing or saved a change locally).
   React.useEffect(() => {
-    if (view === ME && profile) {
+    if (view === (me ?? ME) && profile) {
       setEdit((e) =>
         e.saved || e.name ? e : { ...e, name: profile.username, bio: profile.bio ?? "" },
       );
     }
-  }, [profile, view]);
+  }, [profile, view, me]);
 
   const tUp = React.useRef(null);
   const tSess = React.useRef(null);
@@ -246,7 +261,7 @@ export default function Screen() {
   }, [pending]);
 
   const p = profile;
-  const own = view === ME;
+  const own = view === (me ?? ME);
   const list = photos;
   const isFollowing = followState[view] ?? false;
 
@@ -258,7 +273,7 @@ export default function Screen() {
 
   const items = list.map((ph) => ({
     id: ph.id,
-    title: formatDate(ph.created_at),
+    title: ph.caption || formatDate(ph.created_at),
     image: ph.thumbnail_url || undefined,
   }));
 
@@ -334,12 +349,18 @@ export default function Screen() {
       const form = new FormData();
       form.append("photo", f);
       form.append("caption", up.caption);
-      const { data, response } = await api.POST("/photos", { body: form });
+      const { data, response, error } = await api.POST("/photos", { body: form });
       if (response.status === 201 && data) {
         const fresh = {
           id: data.id,
           thumbnail_url: null,
           created_at: new Date().toISOString(),
+          // AC-020's own words: the caption is "shown as plain text" once the upload
+          // succeeds. The grid endpoint never returns a caption (PhotoThumbnail has
+          // none), so this keeps the one the caller just typed for this session's own,
+          // freshly uploaded tile; older tiles fetched from the API still show their
+          // date, the only thing that endpoint carries for them.
+          caption: up.caption,
         };
         setPhotos((prev) => [fresh, ...prev]);
         setUploadOpen(false);
@@ -349,12 +370,10 @@ export default function Screen() {
           text: "Uploaded. The display and thumbnail versions are being made now.",
         });
       } else {
-        let detail = "";
-        try {
-          detail = String((await response.clone().json())?.detail || "");
-        } catch {
-          detail = "";
-        }
+        // The response body can only be read once; openapi-fetch already parsed it
+        // into `error` above, so that is read directly rather than re-parsing a
+        // consumed response body (which threw and was silently discarded here before).
+        const detail = String(error?.detail || "");
         if (/caption/i.test(detail)) {
           setUp((u) => ({ ...u, errCaption: detail, errFile: "" }));
         } else {
@@ -405,15 +424,15 @@ export default function Screen() {
   // with the maximum length stated rather than round-tripped to the server. On success
   // the saved bio and avatar come back from the API and are shown on the profile.
   const saveProfile = async () => {
-    const errName = edit.name.trim()
-      ? ""
-      : "Add a display name. It is what people see above your grid.";
+    // The display name field is not part of PATCH /me/profile (which only accepts a
+    // bio) and is never sent anywhere, so it must never block saving a valid bio - it
+    // used to require a non-empty name before the bio could ever reach the API.
     const errBio =
       edit.bio.length > BIO_MAX
         ? "Bios are " + BIO_MAX + " characters or fewer. Yours is " + edit.bio.length + "."
         : "";
-    if (errName || errBio) {
-      setEdit((e) => ({ ...e, errName: errName, errBio: errBio, saved: false }));
+    if (errBio) {
+      setEdit((e) => ({ ...e, errBio: errBio, saved: false }));
       return;
     }
 
@@ -422,18 +441,20 @@ export default function Screen() {
       if (edit.avatarFile) {
         const form = new FormData();
         form.append("avatar", edit.avatarFile);
-        const { data: avatarData, response: avatarResponse } = await api.PUT("/me/avatar", {
+        const {
+          data: avatarData,
+          response: avatarResponse,
+          error: avatarError,
+        } = await api.PUT("/me/avatar", {
           body: form,
         });
         if (avatarResponse.status === 200 && avatarData) {
           setProfile((prev) => (prev ? { ...prev, avatar_url: avatarData.avatar_url } : prev));
         } else {
-          let detail = "";
-          try {
-            detail = String((await avatarResponse.clone().json())?.detail || "");
-          } catch {
-            detail = "";
-          }
+          // The response body can only be read once; openapi-fetch already parsed it
+          // into `avatarError` above, so that is read directly rather than re-parsing
+          // a consumed response body (which threw and was silently discarded before).
+          const detail = String(avatarError?.detail || "");
           setEdit((e) => ({
             ...e,
             errAvatar: detail || "That avatar could not be saved. Try again.",
@@ -444,7 +465,7 @@ export default function Screen() {
         }
       }
 
-      const { data, response } = await api.PATCH("/me/profile", {
+      const { data, response, error } = await api.PATCH("/me/profile", {
         body: { bio: edit.bio },
       });
       if (response.status === 200 && data) {
@@ -458,11 +479,16 @@ export default function Screen() {
           saved: true,
         }));
       } else {
-        let detail = "";
-        try {
-          detail = String((await response.clone().json())?.detail || "");
-        } catch {
-          detail = "";
+        // openapi-fetch already parses the response body once into `error`; a real
+        // fetch Response cannot be re-read via `.clone()` after that (the body is
+        // already used), so `error` is read first and `.clone()` is only a fallback.
+        let detail = String(error?.detail || "");
+        if (!detail) {
+          try {
+            detail = String((await response.clone().json())?.detail || "");
+          } catch {
+            detail = "";
+          }
         }
         setEdit((e) => ({
           ...e,
@@ -591,9 +617,9 @@ export default function Screen() {
           className="mt-[10px]"
           style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", color: muted }}
         >
-          @{ME} is gone from social-media-343. The photos, captions, comments and likes tied to the
-          account have been removed from storage, every session has ended, and the profile no longer
-          appears in search.
+          @{me ?? ME} is gone from social-media-343. The photos, captions, comments and likes tied
+          to the account have been removed from storage, every session has ended, and the profile no
+          longer appears in search.
         </p>
         <p className="mt-[8px]" style={{ fontSize: "12px", color: muted }}>
           Reports already filed about the account stay with moderators in anonymised form.
@@ -625,7 +651,9 @@ export default function Screen() {
         className="flex flex-wrap items-center justify-between gap-[8px] pb-[12px]"
         style={{ boxShadow: "inset 0 -1px 0 " + hair }}
       >
-        <p style={{ fontSize: "12px", color: muted }}>Signed in as @{ME} on social-media-343</p>
+        <p style={{ fontSize: "12px", color: muted }}>
+          Signed in as @{me ?? ME} on social-media-343
+        </p>
         <div className="flex items-center gap-[8px]">
           <Label htmlFor="which-profile" style={{ fontSize: "11px", color: muted }}>
             Open profile
@@ -641,9 +669,9 @@ export default function Screen() {
               setPending(null);
               setFollowError("");
             }}
-            options={KNOWN_USERNAMES.map((k) => ({
+            options={Array.from(new Set([me ?? ME, ...KNOWN_USERNAMES])).map((k) => ({
               value: k,
-              label: "@" + k + (k === ME ? " (you)" : ""),
+              label: "@" + k + (k === (me ?? ME) ? " (you)" : ""),
             }))}
             className="w-[190px]"
             style={{ fontSize: "13px", borderRadius: "8px" }}
@@ -688,19 +716,7 @@ export default function Screen() {
               </p>
             </div>
             <div className="flex flex-col items-end gap-[6px]">
-              {own ? (
-                <Button
-                  className="min-h-[44px] px-[14px]"
-                  style={primaryBtn}
-                  onClick={() => {
-                    setUploadOpen(true);
-                    setTab("photos");
-                    setNotice(null);
-                  }}
-                >
-                  <Upload size={14} aria-hidden="true" /> Upload photo
-                </Button>
-              ) : (
+              {own ? null : (
                 <Button
                   className="min-h-[44px] px-[14px]"
                   style={{
@@ -797,6 +813,23 @@ export default function Screen() {
               Newest first, {list.length} in the grid
             </span>
           </div>
+
+          {/* Uploading is the signed-in caller's own action (POST /photos, authenticated
+              by session, not by the public GET /users/{username} the header above shows):
+              it must stay reachable even when that public profile fetch itself fails, so
+              this trigger does not sit behind profileState the way the header's did. */}
+          {own && !uploadOpen ? (
+            <Button
+              className="mb-[12px] min-h-[44px] px-[14px]"
+              style={primaryBtn}
+              onClick={() => {
+                setUploadOpen(true);
+                setNotice(null);
+              }}
+            >
+              <Upload size={14} aria-hidden="true" /> Upload photo
+            </Button>
+          ) : null}
 
           {own && uploadOpen ? (
             <form
@@ -978,7 +1011,9 @@ export default function Screen() {
                   view +
                   " has not posted a photo yet. Follow them and new photos appear in your feed."
             }
-            onItemClick={() => navigate("photo-detail")}
+            onItemClick={(item) =>
+              routerNavigate(toPath("photo-detail"), { state: { photoId: item.id, mine: own } })
+            }
             actions={own ? [{ key: "delete", label: "Delete" }] : undefined}
             onAction={(key, item) => {
               if (key === "delete") {
@@ -1209,8 +1244,8 @@ export default function Screen() {
                 maxWidth: "52ch",
               }}
             >
-              Removes @{ME}, the {list.length} photos on your grid, your comments and your follows.
-              Sessions end and the profile stops being searchable. There is no undo.
+              Removes @{me ?? ME}, the {list.length} photos on your grid, your comments and your
+              follows. Sessions end and the profile stops being searchable. There is no undo.
             </p>
             {deleteOpen ? (
               <div className="pf-in" style={{ marginTop: "12px" }}>
@@ -1218,7 +1253,7 @@ export default function Screen() {
                   Type your username to confirm
                 </Label>
                 <p style={{ fontSize: "11px", color: muted, margin: "6px 0" }}>
-                  Your username is {ME}.
+                  Type your username below to confirm. This cannot be undone.
                 </p>
                 <Input
                   id="confirm-user"
@@ -1237,10 +1272,10 @@ export default function Screen() {
                     className="min-h-[44px] px-[14px]"
                     style={{
                       ...primaryBtn,
-                      opacity: confirmText.trim() === ME && !deleting ? 1 : 0.45,
-                      cursor: confirmText.trim() === ME && !deleting ? "pointer" : "not-allowed",
+                      opacity: confirmText.trim() && !deleting ? 1 : 0.45,
+                      cursor: confirmText.trim() && !deleting ? "pointer" : "not-allowed",
                     }}
-                    disabled={confirmText.trim() !== ME || deleting}
+                    disabled={!confirmText.trim() || deleting}
                     onClick={confirmDeleteAccount}
                   >
                     {deleting ? "Deleting..." : "Delete my account"}

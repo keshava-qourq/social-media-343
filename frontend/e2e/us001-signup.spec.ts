@@ -81,7 +81,12 @@ test("TC-004 visitor sees username-taken message on signup", async ({ page }) =>
 
   // Preconditions: an account already exists with this username, created through the UI.
   await openSignupForm(page);
-  await fillSignupForm(page, { username: takenUsername, email: firstEmail, pw: firstPw, ageConfirmed: true });
+  await fillSignupForm(page, {
+    username: takenUsername,
+    email: firstEmail,
+    pw: firstPw,
+    ageConfirmed: true,
+  });
   await submitSignupForm(page);
   await expect(page.getByText("Confirm your email")).toBeVisible();
 
@@ -89,7 +94,12 @@ test("TC-004 visitor sees username-taken message on signup", async ({ page }) =>
   const secondPw = strongPassword(`${stamp}b`);
 
   await openSignupForm(page);
-  await fillSignupForm(page, { username: takenUsername, email: secondEmail, pw: secondPw, ageConfirmed: true });
+  await fillSignupForm(page, {
+    username: takenUsername,
+    email: secondEmail,
+    pw: secondPw,
+    ageConfirmed: true,
+  });
   await submitSignupForm(page);
 
   // The screen shows a message explaining that this username is already taken, and no
@@ -124,7 +134,12 @@ test("TC-008 visitor sees email-already-registered message on signup", async ({ 
 
   // Preconditions: an account already exists for this email, created through the UI.
   await openSignupForm(page);
-  await fillSignupForm(page, { username: firstUsername, email: sharedEmail, pw: firstPw, ageConfirmed: true });
+  await fillSignupForm(page, {
+    username: firstUsername,
+    email: sharedEmail,
+    pw: firstPw,
+    ageConfirmed: true,
+  });
   await submitSignupForm(page);
   await expect(page.getByText("Confirm your email")).toBeVisible();
 
@@ -132,7 +147,12 @@ test("TC-008 visitor sees email-already-registered message on signup", async ({ 
   const secondPw = strongPassword(`${stamp}b`);
 
   await openSignupForm(page);
-  await fillSignupForm(page, { username: secondUsername, email: sharedEmail, pw: secondPw, ageConfirmed: true });
+  await fillSignupForm(page, {
+    username: secondUsername,
+    email: sharedEmail,
+    pw: secondPw,
+    ageConfirmed: true,
+  });
   await submitSignupForm(page);
 
   // The screen shows a message explaining that this email is already registered, and no
@@ -143,7 +163,9 @@ test("TC-008 visitor sees email-already-registered message on signup", async ({ 
   await expect(page.getByText("Confirm your email")).not.toBeVisible();
 });
 
-test("TC-010 visitor sees minimum-age message when age checkbox left unchecked", async ({ page }) => {
+test("TC-010 visitor sees minimum-age message when age checkbox left unchecked", async ({
+  page,
+}) => {
   const stamp = shortId();
   const username = `frank1_${stamp}`;
   const email = `frank+${stamp}@example.com`;
@@ -156,7 +178,9 @@ test("TC-010 visitor sees minimum-age message when age checkbox left unchecked",
   // The screen shows a message explaining that the minimum age to sign up is 13, and no
   // account is created: the screen stays on the signup form.
   await expect(
-    page.getByText("The minimum age to sign up is 13. Tick the box to confirm you are 13 or older."),
+    page.getByText(
+      "The minimum age to sign up is 13. Tick the box to confirm you are 13 or older.",
+    ),
   ).toBeVisible();
   await expect(page.getByText("Confirm your email")).not.toBeVisible();
 });

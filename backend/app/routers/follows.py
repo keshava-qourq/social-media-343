@@ -34,6 +34,7 @@ def follow_user(
 ) -> FollowResponse:
     followee, created = follow_user_service(session, user, username)
     _ = created
+    session.commit()
     return FollowResponse(username=followee.username, following=followee.id != user.id)
 
 
@@ -47,4 +48,5 @@ def unfollow_user(
     session: Annotated[Session, Depends(get_db)],
 ) -> UnfollowResponse:
     followee = unfollow_user_service(session, user, username)
+    session.commit()
     return UnfollowResponse(username=followee.username, following=False)

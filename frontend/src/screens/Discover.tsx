@@ -1,6 +1,7 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
+import { useNavigate as useRouterNavigate } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -88,6 +89,11 @@ const toRgba = (hex, a) => {
 
 export default function Screen() {
   const navigate = useNavigate();
+  // AC-040's "a list of matching public profiles I can open": a result's username goes
+  // straight into the route, never through the slug-sanitising `navigate()` above (it
+  // lower-cases and collapses "." and "_", which real usernames contain), so the result
+  // opens the same username the search matched.
+  const routerNavigate = useRouterNavigate();
   const fg = brand.primaryColor;
   const muted = brand.neutralColor;
   const accent = brand.accentColor;
@@ -351,7 +357,7 @@ export default function Screen() {
                   layout="rows"
                   state={listState}
                   emptyText={emptyMessage}
-                  onItemClick={() => navigate("profile")}
+                  onItemClick={(item) => routerNavigate(`/profile/${item.id}`)}
                 />
               </div>
             )}

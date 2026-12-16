@@ -29,6 +29,7 @@ def get_feed(
     limit: Annotated[int, Query(ge=1, le=100)] = DEFAULT_FEED_PAGE_SIZE,
 ) -> FeedResponse:
     entries, next_cursor = get_feed_page(session, user, cursor=cursor, limit=limit)
+    session.commit()
     photos = [
         FeedPhoto(
             id=entry.photo.id,
