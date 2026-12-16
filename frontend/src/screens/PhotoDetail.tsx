@@ -46,7 +46,7 @@ function formatWhen(iso) {
 // Maps a CommentResponse from the generated client to the shape the comment list
 // renders (AC-037: attributed to its author, in the flat list).
 function toComment(c) {
-  return { id: c.id, author: c.authorUsername, body: c.comment, when: formatWhen(c.createdAt) };
+  return { id: c.id, author: c.author_username, body: c.comment, when: formatWhen(c.created_at) };
 }
 
 const PHOTOS = [
@@ -213,7 +213,7 @@ export default function Screen() {
   // the thumbnail or the raw upload. Fetched per photo through the generated client;
   // while it is unavailable (still processing, or the call failed) the placeholder
   // below stands in for it.
-  const displayUrl = detailByIdState[activeId]?.displayUrl || null;
+  const displayUrl = detailByIdState[activeId]?.display_url || null;
 
   React.useEffect(() => {
     let cancelled = false;

@@ -240,13 +240,13 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
       photos: [
         {
           id: "p-918",
-          thumbnailUrl: "https://cdn.example/p-918.jpg",
-          createdAt: "2026-12-08T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
         },
         {
           id: "p-907",
-          thumbnailUrl: "https://cdn.example/p-907.jpg",
-          createdAt: "2026-12-05T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-907.jpg",
+          created_at: "2026-12-05T06:40:00Z",
         },
       ],
     });
@@ -317,8 +317,8 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
       photos: [
         {
           id: "p-1",
-          thumbnailUrl: "https://cdn.example/p-1.jpg",
-          createdAt: "2026-12-01T00:00:00Z",
+          thumbnail_url: "https://cdn.example/p-1.jpg",
+          created_at: "2026-12-01T00:00:00Z",
         },
       ],
     });
@@ -740,8 +740,8 @@ describe("Profile - delete own photo (AC-025, AC-026)", () => {
       photos: [
         {
           id: "p-918",
-          thumbnailUrl: "https://cdn.example/p-918.jpg",
-          createdAt: "2026-12-08T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
         },
       ],
     });
@@ -776,8 +776,8 @@ describe("Profile - delete own photo (AC-025, AC-026)", () => {
       photos: [
         {
           id: "p-918",
-          thumbnailUrl: "https://cdn.example/p-918.jpg",
-          createdAt: "2026-12-08T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
         },
       ],
     });
