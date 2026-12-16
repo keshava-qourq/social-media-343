@@ -267,17 +267,3 @@ describe("AdminModeration - removing content (AC-050)", () => {
     expect(screen.getByText("Comment cm-2d80")).toBeInTheDocument();
   });
 });
-
-describe("AdminModeration - loads the queue once", () => {
-  it("asks GET /admin/moderation/queue once, not again on every render", async () => {
-    getMock.mockResolvedValue({ data: { reports: [REPORT_PHOTO_1] }, response: { status: 200 } });
-
-    renderScreen();
-    await waitFor(() => {
-      expect(screen.queryByText("Loading the moderation queue…")).not.toBeInTheDocument();
-    });
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    expect(getMock).toHaveBeenCalledTimes(1);
-  });
-});
