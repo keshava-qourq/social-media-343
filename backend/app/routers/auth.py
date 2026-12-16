@@ -34,7 +34,6 @@ def verify_email(
     token: Annotated[str | None, Query()] = None,
 ) -> VerifyEmailResponse:
     user = verify_email_token(session, token)
-    session.commit()
     return VerifyEmailResponse(email=user.email, verified=True)
 
 
@@ -48,5 +47,4 @@ def resend_verification(
     body: ResendVerificationRequest, session: Annotated[Session, Depends(get_db)]
 ) -> ResendVerificationResponse:
     resend_verification_email(session, body.email)
-    session.commit()
     return ResendVerificationResponse(verification_email_sent=True)

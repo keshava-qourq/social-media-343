@@ -4,7 +4,7 @@ import React from "react";
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
-import { useNavigate, useNavigateToPath } from "@/lib/navigate";
+import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
 
@@ -32,7 +32,6 @@ function formatWhen(iso) {
 
 export default function Screen() {
   const navigate = useNavigate();
-  const navigateTo = useNavigateToPath();
   const fg = brand.primaryColor;
   const muted = brand.neutralColor;
   const acc = brand.accentColor;
@@ -373,7 +372,7 @@ export default function Screen() {
                         <h3 className="text-[13px] font-semibold leading-tight">
                           <button
                             type="button"
-                            onClick={() => navigateTo("/profile/" + encodeURIComponent(p.authorUsername))}
+                            onClick={() => navigate("profile")}
                             className="hover:underline"
                           >
                             {p.authorUsername}

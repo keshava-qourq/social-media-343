@@ -12,7 +12,6 @@ email token, and sends the verification email.
 """
 
 import io
-import logging
 import os
 import re
 import secrets
@@ -22,7 +21,7 @@ from uuid import uuid4
 import boto3
 from fastapi import HTTPException
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import delete, func, or_, select, tuple_, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.auth import (
@@ -64,8 +63,6 @@ from app.errors import (
 )
 from app.models import Comment, EmailToken, Follow, Like, Notification, Photo, Report, User
 from app.schemas import SignupRequest
-
-logger = logging.getLogger(__name__)
 
 # A report's target_type must be one of these (AC-047); anything else is rejected with
 # UNSUPPORTED_REPORT_TARGET_TYPE in the route before create_report is ever called.
@@ -433,16 +430,6 @@ def delete_account(session: Session, user: User) -> None:
     user.password_hash = hash_password(secrets.token_urlsafe(32))
     user.is_deleted = True
     user.deleted_at = now
-    # What the account showed the public goes too (AC-014): its name, bio and avatar, its
-    # photos, and every follow to or from it.
-    user.name = None
-    user.bio = None
-    user.avatar_url = DEFAULT_AVATAR_URL
-    for photo in session.scalars(select(Photo).where(Photo.user_id == user.id)).all():
-        _remove_photo(session, photo)
-    session.execute(
-        delete(Follow).where(or_(Follow.follower_id == user.id, Follow.followed_id == user.id))
-    )
     revoke_all_sessions(session, user.id)
     session.flush()
 
@@ -574,12 +561,7 @@ def get_feed_page(
     query = (
         select(Photo, User.username)
         .join(User, Photo.user_id == User.id)
-        .where(
-            Photo.user_id.in_(followed_ids),
-            Photo.status == READY_PHOTO_STATUS,
-            User.is_banned.is_(False),
-            User.is_deleted.is_(False),
-        )
+        .where(Photo.user_id.in_(followed_ids), Photo.status == READY_PHOTO_STATUS)
         .order_by(Photo.created_at.desc(), Photo.id.desc())
     )
     if cursor:
@@ -945,36 +927,18 @@ def _tick_pending_processing(session: Session) -> None:
         if now - created_at < PROCESSING_DELAY:
             continue
         content = _PENDING_PHOTO_CONTENT.pop(photo_id, None)
-        if content is None:
-            continue
-        try:
+        if content is not None:
             process_photo_image(session, photo, content)
-            # The result must be committed: a read route ends without a commit, and a
-            # photo left 'processing' in the table never shows on a grid or in a feed.
-            session.commit()
-        except Exception:  # noqa: BLE001
-            # One photo failing (for example S3 not answering) must not break the read of
-            # someone else, and its bytes stay queued so the next read tries it again.
-            session.rollback()
-            _PENDING_PHOTO_CONTENT[photo_id] = content
-            logger.warning("photo_processing_failed photo_id=%s", photo_id, exc_info=True)
-
-
-def _photo_of_active_owner(session: Session, photo_id: str) -> Photo:
-    """The photo `photo_id` names, or PHOTO_NOT_FOUND when there is none or when its owner
-    is banned or deleted: such a photo is no longer shown, liked or commented on."""
-    photo = session.get(Photo, photo_id)
-    owner = session.get(User, photo.user_id) if photo is not None else None
-    if photo is None or owner is None or owner.is_banned or owner.is_deleted:
-        raise HTTPException(*PHOTO_NOT_FOUND)
-    return photo
 
 
 def get_photo(session: Session, photo_id: str) -> Photo:
     """The photo `photo_id` names, behind GET /photos/{id}, or PHOTO_NOT_FOUND when
     there is none (including one already deleted)."""
     _tick_pending_processing(session)
-    return _photo_of_active_owner(session, photo_id)
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
+    return photo
 
 
 def photo_like_count(session: Session, photo_id: str) -> int:
@@ -1013,7 +977,9 @@ def like_photo(session: Session, user: User, photo_id: str) -> Photo:
     Liking an already-liked photo is a no-op (AC-035): no second row is ever created, so
     the like still counts only once.
     """
-    photo = _photo_of_active_owner(session, photo_id)
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
     if _find_like(session, photo_id=photo_id, user_id=user.id) is None:
         session.add(Like(id=str(uuid4()), photo_id=photo_id, user_id=user.id))
         session.flush()
@@ -1046,42 +1012,6 @@ def unlike_photo(session: Session, user: User, photo_id: str) -> Photo:
     return photo
 
 
-def _delete_photo_files(photo_id: str) -> None:
-    """Remove the stored display and thumbnail versions of `photo_id` from S3 (AC-025).
-
-    Best effort: the photo is already gone from the table, so a storage error is logged and
-    the delete still succeeds (a stray file is better than a photo that cannot be deleted).
-    """
-    bucket = os.getenv(_S3_BUCKET_ENV)
-    if not bucket:
-        return
-    try:
-        _s3_client().delete_objects(
-            Bucket=bucket,
-            Delete={
-                "Objects": [
-                    {"Key": f"{photo_id}/display.jpg"},
-                    {"Key": f"{photo_id}/thumbnail.jpg"},
-                ]
-            },
-        )
-    except Exception:  # noqa: BLE001
-        logger.warning("photo_files_delete_failed photo_id=%s", photo_id, exc_info=True)
-
-
-def _remove_photo(session: Session, photo: Photo) -> None:
-    """Delete `photo` with everything that points at it: its likes, comments and
-    notifications (a foreign key from each would otherwise block the delete and give a 500),
-    and its stored files."""
-    photo_id = photo.id
-    session.execute(delete(Like).where(Like.photo_id == photo_id))
-    session.execute(delete(Comment).where(Comment.photo_id == photo_id))
-    session.execute(delete(Notification).where(Notification.photo_id == photo_id))
-    session.delete(photo)
-    session.flush()
-    _delete_photo_files(photo_id)
-
-
 def delete_photo(session: Session, user: User, photo_id: str) -> None:
     """Delete `photo_id` and its stored versions, behind DELETE /photos/{id} (AC-025).
 
@@ -1095,13 +1025,8 @@ def delete_photo(session: Session, user: User, photo_id: str) -> None:
         raise HTTPException(*PHOTO_NOT_FOUND)
     if photo.user_id != user.id:
         raise HTTPException(*PHOTO_NOT_OWNED)
-    _remove_photo(session, photo)
-    # A report on a photo its owner deleted has nothing left to review.
-    session.execute(
-        update(Report)
-        .where(Report.target_type == "photo", Report.target_id == photo_id, Report.status == "open")
-        .values(status="resolved")
-    )
+    session.delete(photo)
+    session.flush()
 
 
 class CommentEntry:
@@ -1118,7 +1043,9 @@ def list_comments(session: Session, photo_id: str) -> list[CommentEntry]:
 
     Raises PHOTO_NOT_FOUND when there is no such photo (including one already deleted).
     """
-    _photo_of_active_owner(session, photo_id)
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
     rows = session.execute(
         select(Comment, User.username)
         .join(User, Comment.user_id == User.id)
@@ -1136,7 +1063,9 @@ def add_comment(session: Session, user: User, photo_id: str, comment: str) -> Co
     COMMENT_EMPTY when `comment` is blank, and COMMENT_TOO_LONG when it exceeds
     COMMENT_MAX_LENGTH (AC-038).
     """
-    photo = _photo_of_active_owner(session, photo_id)
+    photo = session.get(Photo, photo_id)
+    if photo is None:
+        raise HTTPException(*PHOTO_NOT_FOUND)
     if not comment.strip():
         raise HTTPException(*COMMENT_EMPTY)
     if len(comment) > COMMENT_MAX_LENGTH:
@@ -1257,11 +1186,8 @@ def remove_moderated_content(session: Session, target_type: str, target_id: str)
     target = session.get(model, target_id)
     if target is None:
         raise HTTPException(*MODERATION_TARGET_NOT_FOUND)
-    if isinstance(target, Photo):
-        _remove_photo(session, target)
-    else:
-        session.delete(target)
-        session.flush()
+    session.delete(target)
+    session.flush()
     result = session.execute(
         update(Report)
         .where(

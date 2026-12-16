@@ -1,7 +1,6 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
-import { useParams } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -108,8 +107,6 @@ export default function Screen() {
   const [view, setView] = React.useState("");
   // AC-016 / AC-017: the viewed profile's fields and its photo grid, loaded from the
   // API for whichever username is selected (not from a mock).
-  // /profile/:username opens that person's profile; /profile opens the signed-in account's own.
-  const { username: routeUsername } = useParams();
   const [profile, setProfile] = React.useState(null);
   const [profileState, setProfileState] = React.useState("loading");
   const [photos, setPhotos] = React.useState([]);
@@ -160,7 +157,7 @@ export default function Screen() {
         if (cancelled) return;
         if (response.status === 200 && data?.username) {
           setMe(data.username);
-          setView(routeUsername || data.username);
+          setView(data.username);
           setSessionValid(true);
         } else {
           clearSessionToken();
@@ -178,10 +175,6 @@ export default function Screen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  React.useEffect(() => {
-    if (me) setView(routeUsername || me);
-  }, [routeUsername, me]);
 
   // AC-016 / AC-017: the public profile and its photo grid (newest first) come from
   // the API for whichever username is open, loaded fresh every time that changes.
@@ -299,7 +292,7 @@ export default function Screen() {
         if (nowFollowing !== wasFollowing) {
           setProfile((prev) =>
             prev && prev.username === targetUsername
-              ? { ...prev, followerCount: prev.followerCount + (nowFollowing ? 1 : -1) }
+              ? { ...prev, follower_count: prev.follower_count + (nowFollowing ? 1 : -1) }
               : prev,
           );
         }
@@ -440,7 +433,7 @@ export default function Screen() {
           body: form,
         });
         if (avatarResponse.status === 200 && avatarData) {
-          setProfile((prev) => (prev ? { ...prev, avatarUrl: avatarData.avatarUrl } : prev));
+          setProfile((prev) => (prev ? { ...prev, avatar_url: avatarData.avatar_url } : prev));
         } else {
           let detail = "";
           try {
@@ -628,8 +621,8 @@ export default function Screen() {
   const counts = p
     ? [
         { label: "Photos", value: list.length },
-        { label: "Followers", value: (p.followerCount ?? 0).toLocaleString("en-GB") },
-        { label: "Following", value: (p.followingCount ?? 0).toLocaleString("en-GB") },
+        { label: "Followers", value: (p.follower_count ?? 0).toLocaleString("en-GB") },
+        { label: "Following", value: (p.following_count ?? 0).toLocaleString("en-GB") },
       ]
     : [];
 
@@ -682,7 +675,7 @@ export default function Screen() {
             >
               <Avatar
                 name={p.username}
-                src={p.avatarUrl || undefined}
+                src={p.avatar_url || undefined}
                 className="h-[52px] w-[52px]"
               />
             </span>

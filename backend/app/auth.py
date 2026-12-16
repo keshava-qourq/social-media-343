@@ -19,7 +19,7 @@ from uuid import uuid4
 import bcrypt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api_model import ApiModel
@@ -75,11 +75,7 @@ def verify_password(password: str, hashed: str) -> bool:
 
 
 def find_user(session: Session, email: str) -> User | None:
-    # Sign-up stores the email in lower case, so the lookup ignores case: the address a
-    # user typed at sign-up works at login however they capitalise it.
-    return session.scalars(
-        select(User).where(func.lower(User.email) == email.strip().lower())
-    ).first()
+    return session.scalars(select(User).where(User.email == email)).first()
 
 
 def find_user_by_username(session: Session, username: str) -> User | None:
