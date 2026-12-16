@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import { useNavigate as useRouterNavigate } from "react-router-dom";
 
 /**
@@ -27,16 +26,7 @@ export function toPath(route: string): string {
   );
 }
 
-// For a link whose last part is data, such as a username with dots or capitals: the path is
-// used exactly as given, where `useNavigate` would turn "rin.sato" into "rin-sato".
-export function useNavigateToPath(): (path: string) => void {
-  const navigate = useRouterNavigate();
-  return useCallback((path: string) => navigate(path), [navigate]);
-}
-
 export function useNavigate(): (route: string) => void {
   const navigate = useRouterNavigate();
-  // The same function on every render, so a screen can list it in a hook's dependencies
-  // (for example the Moderation queue's load) without that hook running again each render.
-  return useCallback((route: string) => navigate(toPath(route)), [navigate]);
+  return (route: string) => navigate(toPath(route));
 }

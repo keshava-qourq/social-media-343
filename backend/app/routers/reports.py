@@ -43,7 +43,6 @@ def create_report_route(
     if body.target_type not in REPORT_TARGET_TYPES:
         raise HTTPException(*UNSUPPORTED_REPORT_TARGET_TYPE)
     report = create_report(db, user, body.target_type, body.target_id, body.reason)
-    db.commit()
     return ReportResponse(
         id=report.id,
         target_type=report.target_type,

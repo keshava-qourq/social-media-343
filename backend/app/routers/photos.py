@@ -30,7 +30,7 @@ from app.schemas import (
 from app.services import delete_photo as delete_photo_service
 from app.services import get_photo as get_photo_service
 from app.services import like_photo as like_photo_service
-from app.services import photo_comment_count, photo_like_count, photo_url, viewer_has_liked
+from app.services import photo_comment_count, photo_like_count, viewer_has_liked
 from app.services import unlike_photo as unlike_photo_service
 from app.services import upload_photo as upload_photo_service
 
@@ -105,7 +105,6 @@ def get_photo(
     session: Annotated[Session, Depends(get_db)],
 ) -> PhotoDetailResponse:
     found = get_photo_service(session, id)
-    owner = session.get(User, found.user_id)
     # display_url and thumbnail_url come straight from the resize job (US-010,
     # app/services.py process_photo_image), null until processing finishes or if it
     # failed (AC-024).
@@ -113,9 +112,8 @@ def get_photo(
         id=found.id,
         caption=found.caption,
         status=found.status,
-        author_username=owner.username if owner else "",
-        display_url=photo_url(found.display_url),
-        thumbnail_url=photo_url(found.thumbnail_url),
+        display_url=found.display_url,
+        thumbnail_url=found.thumbnail_url,
         like_count=photo_like_count(session, found.id),
         comment_count=photo_comment_count(session, found.id),
         viewer_has_liked=(

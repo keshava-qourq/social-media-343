@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -14,74 +14,28 @@ const deleteMock = api.DELETE as unknown as ReturnType<typeof vi.fn>;
 const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
 const postMock = api.POST as unknown as ReturnType<typeof vi.fn>;
 
-const ME = "sana.ruiz";
-const OTHER = { photoId: "p-7742", owner: "mira.kalnins" };
-const OWN = { photoId: "p-7698", owner: ME };
+function renderPhotoDetail() {
+  render(
+    <MemoryRouter>
+      <PhotoDetail />
+    </MemoryRouter>,
+  );
+}
 
-// The caption the mock photo p-7742 (owned by mira.kalnins) is served with.
+// The caption the screen's mock data uses for photo p-7742 (owned by mira.kalnins).
 const PHOTO_CAPTION =
   "Fog over Kalnciema bridge, ten minutes before the market opened. Borrowed 35mm, one roll left.";
 
-// Test-specific answers; installApi() serves them for the three calls the screen makes
-// on load: GET /auth/me, GET /photos/{id} and GET /photos/{id}/comments.
-let photoOverride = null;
-let commentsById = {};
-
-function installApi() {
-  getMock.mockImplementation((url, opts) => {
-    const id = opts?.params?.path?.id;
-    if (url === "/auth/me") {
-      return Promise.resolve({ data: { id: "u-1", username: ME }, response: { status: 200 } });
-    }
-    if (url === "/photos/{id}") {
-      if (photoOverride) return Promise.resolve(photoOverride);
-      const owner = id === OWN.photoId ? OWN.owner : OTHER.owner;
-      return Promise.resolve({
-        data: {
-          id,
-          caption: PHOTO_CAPTION,
-          status: "ready",
-          authorUsername: owner,
-          displayUrl: null,
-          thumbnailUrl: null,
-          likeCount: 128,
-          commentCount: 3,
-          viewerHasLiked: false,
-          createdAt: "2026-12-09T08:14:00Z",
-        },
-        response: { status: 200 },
-      });
-    }
-    if (url === "/photos/{id}/comments") {
-      const entry = commentsById[id];
-      if (entry === "error") return Promise.reject(new Error("network down"));
-      return Promise.resolve({ data: { comments: entry || [] }, response: { status: 200 } });
-    }
-    return Promise.resolve({ data: undefined, response: { status: 404 } });
-  });
-}
-
-// Opens /photo-detail/:id the way the Profile grid and the Feed do, then waits for the
-// photo and the signed-in username to load.
-async function renderPhotoDetail(photo = OTHER) {
-  render(
-    <MemoryRouter initialEntries={["/photo-detail/" + photo.photoId]}>
-      <Routes>
-        <Route path="/photo-detail/:id" element={<PhotoDetail />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-  await screen.findByLabelText("Add a comment as @" + ME);
-  await screen.findByText(/· posted/);
+// The screen opens on a photo someone else owns (p-7742); switch to the viewer's own
+// photo (p-7698) to exercise the owner-only delete action.
+function openOwnPhoto() {
+  fireEvent.click(screen.getByRole("button", { name: "Open photo p-7698 by sana.ruiz" }));
 }
 
 beforeEach(() => {
   deleteMock.mockReset();
   getMock.mockReset();
   postMock.mockReset();
-  photoOverride = null;
-  commentsById = {};
-  installApi();
 });
 
 afterEach(() => {
@@ -95,7 +49,8 @@ describe("PhotoDetail - delete own photo (AC-025)", () => {
       response: { status: 200 },
     });
 
-    await renderPhotoDetail(OWN);
+    renderPhotoDetail();
+    openOwnPhoto();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
     expect(screen.getByText("Delete this photo?")).toBeInTheDocument();
@@ -114,7 +69,8 @@ describe("PhotoDetail - delete own photo (AC-025)", () => {
   it("[AC-025] shows an error and keeps the photo when the delete call fails", async () => {
     deleteMock.mockRejectedValue(new Error("network down"));
 
-    await renderPhotoDetail(OWN);
+    renderPhotoDetail();
+    openOwnPhoto();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
     fireEvent.click(screen.getByRole("alertdialog").querySelector("button"));
@@ -127,8 +83,8 @@ describe("PhotoDetail - delete own photo (AC-025)", () => {
 });
 
 describe("PhotoDetail - no delete for a photo you do not own (AC-026)", () => {
-  it("[AC-026] offers no delete action, only report, for a photo owned by someone else", async () => {
-    await renderPhotoDetail();
+  it("[AC-026] offers no delete action, only report, for a photo owned by someone else", () => {
+    renderPhotoDetail();
 
     expect(screen.queryByRole("button", { name: "Delete photo" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Report photo" })).toBeInTheDocument();
@@ -138,22 +94,22 @@ describe("PhotoDetail - no delete for a photo you do not own (AC-026)", () => {
 
 describe("PhotoDetail - uses the display-sized version (AC-024)", () => {
   it("[AC-024] renders the server-generated display version of the photo, not the thumbnail", async () => {
-    photoOverride = {
+    getMock.mockResolvedValue({
       data: {
         id: "p-7742",
-        caption: PHOTO_CAPTION,
-        authorUsername: "mira.kalnins",
+        caption: "Fog over Kalnciema bridge.",
         status: "ready",
-        displayUrl: "https://cdn.example.com/photos/p-7742/display.jpg",
-        thumbnailUrl: "https://cdn.example.com/photos/p-7742/thumb.jpg",
-        likeCount: 128,
-        commentCount: 3,
-        viewerHasLiked: false,
-        createdAt: new Date().toISOString(),},
+        display_url: "https://cdn.example.com/photos/p-7742/display.jpg",
+        thumbnail_url: "https://cdn.example.com/photos/p-7742/thumb.jpg",
+        like_count: 128,
+        comment_count: 3,
+        viewer_has_liked: false,
+        created_at: new Date().toISOString(),
+      },
       response: { status: 200 },
-    };
+    });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
 
     await waitFor(() => {
       expect(getMock).toHaveBeenCalledWith(
@@ -167,22 +123,22 @@ describe("PhotoDetail - uses the display-sized version (AC-024)", () => {
   });
 
   it("[AC-024] falls back to the placeholder while no display version is available yet", async () => {
-    photoOverride = {
+    getMock.mockResolvedValue({
       data: {
         id: "p-7742",
-        caption: PHOTO_CAPTION,
-        authorUsername: "mira.kalnins",
+        caption: "Fog over Kalnciema bridge.",
         status: "processing",
-        displayUrl: null,
-        thumbnailUrl: null,
-        likeCount: 128,
-        commentCount: 3,
-        viewerHasLiked: false,
-        createdAt: new Date().toISOString(),},
+        display_url: null,
+        thumbnail_url: null,
+        like_count: 128,
+        comment_count: 3,
+        viewer_has_liked: false,
+        created_at: new Date().toISOString(),
+      },
       response: { status: 200 },
-    };
+    });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
 
     await waitFor(() => {
       expect(getMock).toHaveBeenCalled();
@@ -197,7 +153,15 @@ describe("PhotoDetail - uses the display-sized version (AC-024)", () => {
 });
 
 function mockComments(byPhotoId) {
-  commentsById = byPhotoId;
+  getMock.mockImplementation((url, opts) => {
+    if (url === "/photos/{id}/comments") {
+      const id = opts?.params?.path?.id;
+      const entry = byPhotoId[id];
+      if (entry === "error") return Promise.reject(new Error("network down"));
+      return Promise.resolve({ data: { comments: entry || [] }, response: { status: 200 } });
+    }
+    return Promise.resolve({ data: undefined, response: { status: 404 } });
+  });
 }
 
 describe("PhotoDetail - comment list (AC-037)", () => {
@@ -208,13 +172,13 @@ describe("PhotoDetail - comment list (AC-037)", () => {
           id: "c-1",
           photo_id: "p-7742",
           comment: "That light is doing all the work.",
-          authorUsername: "tomas.lindqvist",
-          createdAt: new Date().toISOString(),
+          author_username: "tomas.lindqvist",
+          created_at: new Date().toISOString(),
         },
       ],
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
 
     await waitFor(() => {
       expect(getMock).toHaveBeenCalledWith(
@@ -229,7 +193,7 @@ describe("PhotoDetail - comment list (AC-037)", () => {
   it("[AC-037] shows the empty-comments message when the photo has none yet", async () => {
     mockComments({ "p-7742": [] });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
 
     expect(await screen.findByText("No comments yet")).toBeInTheDocument();
   });
@@ -237,7 +201,7 @@ describe("PhotoDetail - comment list (AC-037)", () => {
   it("[AC-037] shows an error state when the comment list fails to load", async () => {
     mockComments({ "p-7742": "error" });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
 
     expect(await screen.findByText("Comments didn't load")).toBeInTheDocument();
   });
@@ -249,13 +213,13 @@ describe("PhotoDetail - comment list (AC-037)", () => {
         id: "c-new",
         photo_id: "p-7742",
         comment: "Great shot!",
-        authorUsername: "sana.ruiz",
-        createdAt: new Date().toISOString(),
+        author_username: "sana.ruiz",
+        created_at: new Date().toISOString(),
       },
       response: { status: 201 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     await screen.findByText("No comments yet");
 
     fireEvent.change(screen.getByLabelText("Add a comment as @sana.ruiz"), {
@@ -281,7 +245,7 @@ describe("PhotoDetail - comment validation (AC-038)", () => {
   it("[AC-038] rejects an empty comment and states the length rule", async () => {
     mockComments({ "p-7742": [] });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     await screen.findByText("No comments yet");
 
     fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
@@ -295,7 +259,7 @@ describe("PhotoDetail - comment validation (AC-038)", () => {
   it("[AC-038] rejects a comment longer than the limit and states the length rule", async () => {
     mockComments({ "p-7742": [] });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     await screen.findByText("No comments yet");
 
     const tooLong = "x".repeat(2201);
@@ -322,7 +286,7 @@ describe("PhotoDetail - comment validation (AC-038)", () => {
       },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     await screen.findByText("No comments yet");
 
     fireEvent.change(screen.getByLabelText("Add a comment as @sana.ruiz"), {
@@ -344,8 +308,8 @@ describe("PhotoDetail - delete a comment (AC-039)", () => {
           id: "c-mine",
           photo_id: "p-7742",
           comment: "My own words.",
-          authorUsername: "sana.ruiz",
-          createdAt: new Date().toISOString(),
+          author_username: "sana.ruiz",
+          created_at: new Date().toISOString(),
         },
       ],
     });
@@ -354,7 +318,7 @@ describe("PhotoDetail - delete a comment (AC-039)", () => {
       response: { status: 200 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     expect(await screen.findByText("My own words.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -379,8 +343,8 @@ describe("PhotoDetail - delete a comment (AC-039)", () => {
           id: "c-other",
           photo_id: "p-7698",
           comment: "Nice glaze.",
-          authorUsername: "mira.kalnins",
-          createdAt: new Date().toISOString(),
+          author_username: "mira.kalnins",
+          created_at: new Date().toISOString(),
         },
       ],
     });
@@ -389,7 +353,8 @@ describe("PhotoDetail - delete a comment (AC-039)", () => {
       response: { status: 200 },
     });
 
-    await renderPhotoDetail(OWN);
+    renderPhotoDetail();
+    openOwnPhoto();
 
     expect(await screen.findByText("Nice glaze.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete (your photo)" }));
@@ -411,14 +376,14 @@ describe("PhotoDetail - delete a comment (AC-039)", () => {
           id: "c-mine",
           photo_id: "p-7742",
           comment: "My own words.",
-          authorUsername: "sana.ruiz",
-          createdAt: new Date().toISOString(),
+          author_username: "sana.ruiz",
+          created_at: new Date().toISOString(),
         },
       ],
     });
     deleteMock.mockRejectedValue(new Error("network down"));
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     expect(await screen.findByText("My own words.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -438,7 +403,7 @@ describe("PhotoDetail - like a photo (AC-034, AC-035, AC-036)", () => {
       response: { status: 200 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
 
     expect(screen.getByRole("button", { name: "Like" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Like" }));
@@ -460,7 +425,7 @@ describe("PhotoDetail - like a photo (AC-034, AC-035, AC-036)", () => {
       response: { status: 200 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Like" }));
 
     await waitFor(() => {
@@ -491,7 +456,7 @@ describe("PhotoDetail - like a photo (AC-034, AC-035, AC-036)", () => {
       response: { status: 200 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Like" }));
 
     await waitFor(() => {
@@ -520,12 +485,12 @@ describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
         target_id: "p-7742",
         reason: "Spam",
         status: "open",
-        createdAt: new Date().toISOString(),
+        created_at: new Date().toISOString(),
       },
       response: { status: 201 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
 
     fireEvent.change(
@@ -559,12 +524,12 @@ describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
         target_id: "p-7742",
         reason: null,
         status: "open",
-        createdAt: new Date().toISOString(),
+        created_at: new Date().toISOString(),
       },
       response: { status: 201 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
@@ -581,7 +546,7 @@ describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
   it("[AC-048] the server rejecting a duplicate report (409) tells me it is already reported", async () => {
     postMock.mockResolvedValue({ data: null, response: { status: 409 } });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
@@ -602,12 +567,12 @@ describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
         target_id: "p-7742",
         reason: null,
         status: "open",
-        createdAt: new Date().toISOString(),
+        created_at: new Date().toISOString(),
       },
       response: { status: 201 },
     });
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
@@ -632,7 +597,7 @@ describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
   it("[AC-047] shows an error and keeps the form open when the report call fails", async () => {
     postMock.mockRejectedValue(new Error("network down"));
 
-    await renderPhotoDetail();
+    renderPhotoDetail();
     fireEvent.click(screen.getByRole("button", { name: "Report photo" }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
@@ -640,44 +605,5 @@ describe("PhotoDetail - report a photo or comment (AC-047, AC-048)", () => {
       expect(screen.getByText("That report could not be sent. Try again.")).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Send report" })).toBeInTheDocument();
-  });
-});
-
-describe("PhotoDetail - opens the photo named in the route", () => {
-  it("shows the photo's real owner and caption from GET /photos/{id}", async () => {
-    await renderPhotoDetail();
-
-    expect(screen.getByText("@mira.kalnins")).toBeInTheDocument();
-    expect(screen.getByText(PHOTO_CAPTION)).toBeInTheDocument();
-    expect(getMock).toHaveBeenCalledWith(
-      "/photos/{id}",
-      expect.objectContaining({ params: { path: { id: "p-7742" } } }),
-    );
-  });
-
-  it("says that no photo is open when the route has no id", () => {
-    render(
-      <MemoryRouter initialEntries={["/photo-detail"]}>
-        <Routes>
-          <Route path="/photo-detail" element={<PhotoDetail />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByText("Open a photo first")).toBeInTheDocument();
-    expect(getMock).not.toHaveBeenCalledWith("/photos/{id}", expect.anything());
-  });
-
-  it("says the photo is not available when the API answers 404", async () => {
-    photoOverride = { data: undefined, response: { status: 404 } };
-    render(
-      <MemoryRouter initialEntries={["/photo-detail/gone"]}>
-        <Routes>
-          <Route path="/photo-detail/:id" element={<PhotoDetail />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText("This photo is not available")).toBeInTheDocument();
   });
 });

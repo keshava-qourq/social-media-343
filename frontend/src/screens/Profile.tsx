@@ -1,7 +1,6 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
-import { useParams } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -16,17 +15,14 @@ const { Button, Input, Textarea, Label, Select, Avatar, Tabs } = UI;
 
 const { Plus, Check, ChevronRight, ChevronDown, Edit, Upload } = Icons;
 
+const ME = "lina.ferraro";
 const BIO_MAX = 160;
 const CAPTION_MAX = 2200;
 
 // Demo switcher only: which public profile the screen is pointed at (AC-016, AC-017).
 // The profile's own fields, follower/following counts and photo grid always come from
 // the API (GET /users/{username} and GET /users/{username}/photos), never from here.
-
-// Sample names for the "Open profile" list, after the signed-in account. They are not
-// real accounts: opening one shows "This profile could not be loaded" until a user search
-// replaces this list.
-const OTHER_USERNAMES = ["lina.ferraro", "mireille.sow", "tobias.brandt"];
+const KNOWN_USERNAMES = ["lina.ferraro", "mireille.sow", "tobias.brandt"];
 
 const SESSIONS = [
   {
@@ -103,13 +99,9 @@ export default function Screen() {
     boxShadow: "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset",
   };
 
-  // The signed-in account's username, read from GET /auth/me once the session is checked.
-  const [me, setMe] = React.useState("");
-  const [view, setView] = React.useState("");
+  const [view, setView] = React.useState(ME);
   // AC-016 / AC-017: the viewed profile's fields and its photo grid, loaded from the
   // API for whichever username is selected (not from a mock).
-  // /profile/:username opens that person's profile; /profile opens the signed-in account's own.
-  const { username: routeUsername } = useParams();
   const [profile, setProfile] = React.useState(null);
   const [profileState, setProfileState] = React.useState("loading");
   const [photos, setPhotos] = React.useState([]);
@@ -156,11 +148,9 @@ export default function Screen() {
     let cancelled = false;
     (async () => {
       try {
-        const { data, response } = await api.GET("/auth/me");
+        const { response } = await api.GET("/auth/me");
         if (cancelled) return;
-        if (response.status === 200 && data?.username) {
-          setMe(data.username);
-          setView(routeUsername || data.username);
+        if (response.status === 200) {
           setSessionValid(true);
         } else {
           clearSessionToken();
@@ -178,10 +168,6 @@ export default function Screen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  React.useEffect(() => {
-    if (me) setView(routeUsername || me);
-  }, [routeUsername, me]);
 
   // AC-016 / AC-017: the public profile and its photo grid (newest first) come from
   // the API for whichever username is open, loaded fresh every time that changes.
@@ -238,7 +224,7 @@ export default function Screen() {
   // Once the own profile has loaded, seed the edit form from it the first time (not
   // after the user has already started editing or saved a change locally).
   React.useEffect(() => {
-    if (view === me && profile) {
+    if (view === ME && profile) {
       setEdit((e) =>
         e.saved || e.name ? e : { ...e, name: profile.username, bio: profile.bio ?? "" },
       );
@@ -260,7 +246,7 @@ export default function Screen() {
   }, [pending]);
 
   const p = profile;
-  const own = view === me;
+  const own = view === ME;
   const list = photos;
   const isFollowing = followState[view] ?? false;
 
@@ -272,8 +258,8 @@ export default function Screen() {
 
   const items = list.map((ph) => ({
     id: ph.id,
-    title: formatDate(ph.createdAt),
-    image: ph.thumbnailUrl || undefined,
+    title: formatDate(ph.created_at),
+    image: ph.thumbnail_url || undefined,
   }));
 
   // AC-027 / AC-028: following and unfollowing call the API (never just a local
@@ -299,7 +285,7 @@ export default function Screen() {
         if (nowFollowing !== wasFollowing) {
           setProfile((prev) =>
             prev && prev.username === targetUsername
-              ? { ...prev, followerCount: prev.followerCount + (nowFollowing ? 1 : -1) }
+              ? { ...prev, follower_count: prev.follower_count + (nowFollowing ? 1 : -1) }
               : prev,
           );
         }
@@ -352,8 +338,8 @@ export default function Screen() {
       if (response.status === 201 && data) {
         const fresh = {
           id: data.id,
-          thumbnailUrl: null,
-          createdAt: new Date().toISOString(),
+          thumbnail_url: null,
+          created_at: new Date().toISOString(),
         };
         setPhotos((prev) => [fresh, ...prev]);
         setUploadOpen(false);
@@ -440,7 +426,7 @@ export default function Screen() {
           body: form,
         });
         if (avatarResponse.status === 200 && avatarData) {
-          setProfile((prev) => (prev ? { ...prev, avatarUrl: avatarData.avatarUrl } : prev));
+          setProfile((prev) => (prev ? { ...prev, avatar_url: avatarData.avatar_url } : prev));
         } else {
           let detail = "";
           try {
@@ -605,7 +591,7 @@ export default function Screen() {
           className="mt-[10px]"
           style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", color: muted }}
         >
-          @{me} is gone from social-media-343. The photos, captions, comments and likes tied to the
+          @{ME} is gone from social-media-343. The photos, captions, comments and likes tied to the
           account have been removed from storage, every session has ended, and the profile no longer
           appears in search.
         </p>
@@ -628,8 +614,8 @@ export default function Screen() {
   const counts = p
     ? [
         { label: "Photos", value: list.length },
-        { label: "Followers", value: (p.followerCount ?? 0).toLocaleString("en-GB") },
-        { label: "Following", value: (p.followingCount ?? 0).toLocaleString("en-GB") },
+        { label: "Followers", value: (p.follower_count ?? 0).toLocaleString("en-GB") },
+        { label: "Following", value: (p.following_count ?? 0).toLocaleString("en-GB") },
       ]
     : [];
 
@@ -639,7 +625,7 @@ export default function Screen() {
         className="flex flex-wrap items-center justify-between gap-[8px] pb-[12px]"
         style={{ boxShadow: "inset 0 -1px 0 " + hair }}
       >
-        <p style={{ fontSize: "12px", color: muted }}>Signed in as @{me} on social-media-343</p>
+        <p style={{ fontSize: "12px", color: muted }}>Signed in as @{ME} on social-media-343</p>
         <div className="flex items-center gap-[8px]">
           <Label htmlFor="which-profile" style={{ fontSize: "11px", color: muted }}>
             Open profile
@@ -655,9 +641,9 @@ export default function Screen() {
               setPending(null);
               setFollowError("");
             }}
-            options={[me, ...OTHER_USERNAMES.filter((k) => k !== me)].map((k) => ({
+            options={KNOWN_USERNAMES.map((k) => ({
               value: k,
-              label: "@" + k + (k === me ? " (you)" : ""),
+              label: "@" + k + (k === ME ? " (you)" : ""),
             }))}
             className="w-[190px]"
             style={{ fontSize: "13px", borderRadius: "8px" }}
@@ -682,7 +668,7 @@ export default function Screen() {
             >
               <Avatar
                 name={p.username}
-                src={p.avatarUrl || undefined}
+                src={p.avatar_url || undefined}
                 className="h-[52px] w-[52px]"
               />
             </span>
@@ -992,7 +978,7 @@ export default function Screen() {
                   view +
                   " has not posted a photo yet. Follow them and new photos appear in your feed."
             }
-            onItemClick={(item) => navigate("photo-detail/" + item.id)}
+            onItemClick={() => navigate("photo-detail")}
             actions={own ? [{ key: "delete", label: "Delete" }] : undefined}
             onAction={(key, item) => {
               if (key === "delete") {
@@ -1223,7 +1209,7 @@ export default function Screen() {
                 maxWidth: "52ch",
               }}
             >
-              Removes @{me}, the {list.length} photos on your grid, your comments and your follows.
+              Removes @{ME}, the {list.length} photos on your grid, your comments and your follows.
               Sessions end and the profile stops being searchable. There is no undo.
             </p>
             {deleteOpen ? (
@@ -1232,7 +1218,7 @@ export default function Screen() {
                   Type your username to confirm
                 </Label>
                 <p style={{ fontSize: "11px", color: muted, margin: "6px 0" }}>
-                  Your username is {me}.
+                  Your username is {ME}.
                 </p>
                 <Input
                   id="confirm-user"
@@ -1251,10 +1237,10 @@ export default function Screen() {
                     className="min-h-[44px] px-[14px]"
                     style={{
                       ...primaryBtn,
-                      opacity: confirmText.trim() === me && !deleting ? 1 : 0.45,
-                      cursor: confirmText.trim() === me && !deleting ? "pointer" : "not-allowed",
+                      opacity: confirmText.trim() === ME && !deleting ? 1 : 0.45,
+                      cursor: confirmText.trim() === ME && !deleting ? "pointer" : "not-allowed",
                     }}
-                    disabled={confirmText.trim() !== me || deleting}
+                    disabled={confirmText.trim() !== ME || deleting}
                     onClick={confirmDeleteAccount}
                   >
                     {deleting ? "Deleting..." : "Delete my account"}

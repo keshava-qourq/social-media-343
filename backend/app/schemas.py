@@ -173,7 +173,6 @@ class PhotoDetailResponse(ApiModel):
     id: str
     caption: str
     status: str
-    author_username: str
     display_url: str | None = None
     thumbnail_url: str | None = None
     like_count: int

@@ -5,8 +5,7 @@ import React from "react";
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
-import { useParams } from "react-router-dom";
-import { useNavigate, useNavigateToPath } from "@/lib/navigate";
+import { useNavigate } from "@/lib/navigate";
 import { DataForm } from "@/blocks";
 import { api } from "@/api/client";
 
@@ -34,6 +33,7 @@ const SUNKEN = "rgba(28,24,18,0.05)";
 // (COMMENT_MAX_LENGTH in backend/app/errors.py), so the client-side check and the
 // server's rejection state the same limit.
 const COMMENT_LIMIT = 2200;
+const ME = "sana.ruiz";
 
 function formatWhen(iso) {
   try {
@@ -46,8 +46,121 @@ function formatWhen(iso) {
 // Maps a CommentResponse from the generated client to the shape the comment list
 // renders (AC-037: attributed to its author, in the flat list).
 function toComment(c) {
-  return { id: c.id, author: c.authorUsername, body: c.comment, when: formatWhen(c.createdAt) };
+  return { id: c.id, author: c.author_username, body: c.comment, when: formatWhen(c.created_at) };
 }
+
+const PHOTOS = [
+  {
+    id: "p-7742",
+    owner: "mira.kalnins",
+    name: "Mira Kalnina",
+    mine: false,
+    caption:
+      "Fog over Kalnciema bridge, ten minutes before the market opened. Borrowed 35mm, one roll left.",
+    posted: "9 Dec 2026, 08:14",
+    likes: 128,
+    liked: false,
+    angle: 162,
+    light: "24% 18%",
+    display: "1080 x 1350",
+    thumb: "320 x 320",
+    size: "2.4 MB to 418 KB",
+    comments: [
+      {
+        id: "c-3101",
+        author: "tomas.lindqvist",
+        body: "That light is doing all the work. Which roll was it?",
+        when: "4h ago",
+      },
+      {
+        id: "c-3102",
+        author: ME,
+        body: "Portra 400, pushed a stop. Market coffee did the rest.",
+        when: "3h ago",
+      },
+      {
+        id: "c-3103",
+        author: "nightmarket.deals",
+        body: "GROW YOUR FOLLOWERS FAST click the link in my bio",
+        when: "2h ago",
+      },
+      {
+        id: "c-3104",
+        author: "ines.farah",
+        body: "Printing this one for the studio wall.",
+        when: "1h ago",
+      },
+    ],
+  },
+  {
+    id: "p-7698",
+    owner: ME,
+    name: "Sana Ruiz",
+    mine: true,
+    caption: "Ceramics studio, second firing. The glaze finally held at the rim.",
+    posted: "7 Dec 2026, 19:40",
+    likes: 64,
+    liked: true,
+    angle: 318,
+    light: "72% 24%",
+    display: "1080 x 1080",
+    thumb: "320 x 320",
+    size: "3.1 MB to 502 KB",
+    comments: [
+      {
+        id: "c-3091",
+        author: "mira.kalnins",
+        body: "Worth the second firing. That green.",
+        when: "1d ago",
+      },
+      {
+        id: "c-3092",
+        author: "jonas.weber",
+        body: "How long did you hold it at top temperature?",
+        when: "22h ago",
+      },
+    ],
+  },
+  {
+    id: "p-7655",
+    owner: "tomas.lindqvist",
+    name: "Tomas Lindqvist",
+    mine: false,
+    caption: "Empty tram at the end of the line. Nobody got on for four stops.",
+    posted: "5 Dec 2026, 23:02",
+    likes: 311,
+    liked: false,
+    angle: 96,
+    light: "48% 76%",
+    display: "1080 x 810",
+    thumb: "320 x 320",
+    size: "1.8 MB to 286 KB",
+    comments: [
+      {
+        id: "c-3080",
+        author: ME,
+        body: "The bench in the corner is the whole picture.",
+        when: "2d ago",
+      },
+    ],
+  },
+  {
+    id: "p-7602",
+    owner: "ines.farah",
+    name: "Ines Farah",
+    mine: false,
+    caption: "First proof off the new press. Ink still tacky.",
+    posted: "3 Dec 2026, 11:27",
+    likes: 42,
+    liked: false,
+    angle: 232,
+    light: "18% 70%",
+    display: "1080 x 1350",
+    thumb: "320 x 320",
+    size: "2.0 MB to 331 KB",
+    comments: [],
+  },
+];
 
 const CSS = `
 @keyframes sm343rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -61,12 +174,8 @@ const CSS = `
 
 export default function Screen() {
   const navigate = useNavigate();
-  const navigateTo = useNavigateToPath();
-  // The photo to show comes from the route (/photo-detail/:id) and from GET /photos/{id}.
-  const { id: activeId } = useParams();
-  const [me, setMe] = React.useState("");
-  const [removed, setRemoved] = React.useState(false);
-  const [detailStatus, setDetailStatus] = React.useState("loading");
+  const [photos, setPhotos] = React.useState(PHOTOS);
+  const [activeId, setActiveId] = React.useState("p-7742");
   // AC-037: the comment list on a photo always comes from GET /photos/{id}/comments,
   // never from the mock, so it is populated by the effect below.
   const [commentMap, setCommentMap] = React.useState({});
@@ -92,62 +201,28 @@ export default function Screen() {
   const [postBusy, setPostBusy] = React.useState(false);
   const [detailByIdState, setDetailByIdState] = React.useState({});
 
-  const detail = detailByIdState[activeId];
-  const photo = detail
-    ? {
-        id: detail.id,
-        owner: detail.authorUsername,
-        name: detail.authorUsername,
-        mine: Boolean(me) && detail.authorUsername === me,
-        caption: detail.caption,
-        posted: formatWhen(detail.createdAt),
-        likes: detail.likeCount,
-        liked: detail.viewerHasLiked,
-        removed,
-      }
-    : null;
+  const photo = photos.find((p) => p.id === activeId);
   const state = loadState[activeId];
   const comments = commentMap[activeId] || [];
   // AC-034/AC-035/AC-036: whether the viewer has liked this photo, and its like count,
   // come from the server (POST/DELETE /photos/{id}/likes) and never from a local toggle
   // alone; `likeState` starts from the mock baseline until the viewer acts on a photo.
   const [likeState, setLikeState] = React.useState({});
-  const likeInfo = likeState[activeId] ?? { count: photo?.likes ?? 0, liked: photo?.liked ?? false };
+  const likeInfo = likeState[activeId] ?? { count: photo.likes, liked: photo.liked };
   // AC-024: the detail view shows the server-generated display-sized version, never
   // the thumbnail or the raw upload. Fetched per photo through the generated client;
   // while it is unavailable (still processing, or the call failed) the placeholder
   // below stands in for it.
-  const displayUrl = detailByIdState[activeId]?.displayUrl || null;
-
-  // The signed-in username, so the screen knows which photos and comments are the viewer's.
-  React.useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data, response } = await api.GET("/auth/me");
-        if (!cancelled && response.status === 200 && data?.username) setMe(data.username);
-      } catch {
-        // Without a username the screen treats every photo as someone else's.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const displayUrl = detailByIdState[activeId]?.display_url || null;
 
   React.useEffect(() => {
-    if (!activeId) return undefined;
     let cancelled = false;
-    setDetailStatus("loading");
     (async () => {
       try {
         const { data, response } = await api.GET("/photos/{id}", {
           params: { path: { id: activeId } },
         });
-        if (!cancelled && response.status === 404) setDetailStatus("missing");
-        else if (!cancelled && response.status !== 200) setDetailStatus("error");
         if (!cancelled && response.status === 200 && data) {
-          setDetailStatus("ready");
           setDetailByIdState((m) => ({ ...m, [activeId]: data }));
           if (typeof data.likeCount === "number") {
             setLikeState((m) =>
@@ -158,7 +233,7 @@ export default function Screen() {
           }
         }
       } catch {
-        if (!cancelled) setDetailStatus("error");
+        // Keep the placeholder; the detail fetch failing should not break the page.
       }
     })();
     return () => {
@@ -170,7 +245,6 @@ export default function Screen() {
   // GET /photos/{id}/comments through the generated client. A failed or empty
   // response is told apart below (error vs. the "no comments yet" empty state).
   React.useEffect(() => {
-    if (!activeId) return undefined;
     let cancelled = false;
     updateLoadState((s) => ({ ...s, [activeId]: "loading" }));
     (async () => {
@@ -220,7 +294,7 @@ export default function Screen() {
   // of truth; a failed call restores what was shown before the click.
   const toggleLike = async () => {
     const id = activeId;
-    const before = likeState[id] ?? { count: photo?.likes ?? 0, liked: photo?.liked ?? false };
+    const before = likeState[id] ?? { count: photo.likes, liked: photo.liked };
     setLikeState((m) => ({
       ...m,
       [id]: { count: before.liked ? before.count - 1 : before.count + 1, liked: !before.liked },
@@ -305,7 +379,7 @@ export default function Screen() {
           params: { path: { id: confirm.id } },
         });
         if (response.status === 200) {
-          setRemoved(true);
+          setPhotos((list) => list.map((p) => (p.id === confirm.id ? { ...p, removed: true } : p)));
           setToast("Photo deleted. The display and thumbnail versions were removed from storage.");
           setConfirm(null);
         } else {
@@ -382,9 +456,30 @@ export default function Screen() {
   };
 
   const isReported = (kind, id) => reported.indexOf(kind + ":" + id) > -1;
-  // Shown in place of the picture while the display version is not ready.
-  const canvas = () => ({ backgroundColor: SUNKEN });
+  const canvas = (p) => ({
+    backgroundImage:
+      "radial-gradient(120% 90% at " +
+      p.light +
+      ", rgba(236,229,214,0.82) 0%, rgba(236,229,214,0) 58%)," +
+      "linear-gradient(" +
+      p.angle +
+      "deg, " +
+      brand.primaryColor +
+      " 0%, " +
+      brand.neutralColor +
+      " 54%, " +
+      brand.accentColor +
+      " 100%)",
+  });
 
+  const chip = {
+    fontSize: "10px",
+    padding: "4px 8px",
+    borderRadius: "50px",
+    boxShadow: RING,
+    color: brand.neutralColor,
+    fontVariantNumeric: "tabular-nums",
+  };
   const cardStyle = {
     backgroundColor: SURFACE,
     boxShadow: RING,
@@ -396,54 +491,6 @@ export default function Screen() {
     color: brand.backgroundColor,
     borderRadius: "8px",
   };
-
-  const pageStyle = {
-    backgroundColor: brand.backgroundColor,
-    color: brand.primaryColor,
-    fontFamily: brand.fontBody,
-    fontSize: "13px",
-  };
-  if (!activeId || !photo) {
-    const title = !activeId
-      ? "Open a photo first"
-      : detailStatus === "loading"
-        ? "Loading the photo"
-        : detailStatus === "missing"
-          ? "This photo is not available"
-          : "The photo did not load";
-    const text = !activeId
-      ? "Pick a photo on a profile or in your feed and it opens here."
-      : detailStatus === "loading"
-        ? "One moment."
-        : detailStatus === "missing"
-          ? "It may have been deleted, or the link is wrong."
-          : "The connection dropped. Check it and try again.";
-    return (
-      <div className="min-h-full w-full" style={pageStyle}>
-        <div className="mx-auto w-full max-w-[780px] px-[14px] py-[22px]">
-          <Card style={cardStyle}>
-            <CardContent className="p-[22px]">
-              <Empty
-                title={title}
-                description={text}
-                action={
-                  detailStatus === "loading" && activeId ? undefined : (
-                    <Button
-                      className="sm343-focus sm343-tap"
-                      style={primaryBtn}
-                      onClick={() => navigate("feed")}
-                    >
-                      Back to home feed
-                    </Button>
-                  )
-                }
-              />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div
@@ -680,7 +727,7 @@ export default function Screen() {
                   <button
                     className="sm343-focus block truncate font-semibold"
                     style={{ fontSize: "13px" }}
-                    onClick={() => navigateTo("/profile/" + encodeURIComponent(photo.owner))}
+                    onClick={() => navigate("profile")}
                   >
                     @{photo.owner}
                   </button>
@@ -704,6 +751,15 @@ export default function Screen() {
               )}
 
               <div className="p-[14px]">
+                <div className="flex flex-wrap items-center gap-[6px]">
+                  <span style={{ fontSize: "10px", color: brand.neutralColor }}>
+                    Versions in storage
+                  </span>
+                  <span style={chip}>Display {photo.display}</span>
+                  <span style={chip}>Thumbnail {photo.thumb}</span>
+                  <span style={chip}>{photo.size}</span>
+                </div>
+
                 <p className="mt-[12px]" style={{ fontSize: "14px", lineHeight: 1.55 }}>
                   {photo.caption}
                 </p>
@@ -776,7 +832,7 @@ export default function Screen() {
                 <CardContent className="p-[14px]">
                   <form onSubmit={postComment} noValidate>
                     <Label htmlFor="comment-body" style={{ fontSize: "12px" }}>
-                      Add a comment as @{me}
+                      Add a comment as @{ME}
                     </Label>
                     <Textarea
                       id="comment-body"
@@ -902,7 +958,7 @@ export default function Screen() {
                 {state === "ready" && comments.length > 0 && (
                   <ul>
                     {comments.map((c) => {
-                      const mine = c.author === me;
+                      const mine = c.author === ME;
                       const canDelete = mine || photo.mine;
                       return (
                         <li
@@ -974,6 +1030,45 @@ export default function Screen() {
           </>
         )}
 
+        <section className="mt-[22px]" aria-labelledby="more-heading">
+          <h2
+            id="more-heading"
+            className="font-semibold"
+            style={{ fontSize: "14px", fontFamily: brand.fontHeading }}
+          >
+            Other photos from this week
+          </h2>
+          <p className="mt-[6px]" style={{ fontSize: "11px", color: brand.neutralColor }}>
+            Grids use the thumbnail version. Opening one loads the display version above.
+          </p>
+          <ul className="mt-[10px] flex flex-wrap gap-[8px]">
+            {photos
+              .filter((p) => !p.removed)
+              .map((p) => (
+                <li key={p.id}>
+                  <button
+                    aria-label={"Open photo " + p.id + " by " + p.owner}
+                    aria-current={p.id === activeId ? "true" : undefined}
+                    className="sm343-focus block h-[72px] w-[72px] overflow-hidden transition-transform duration-200 hover:-translate-y-[2px]"
+                    style={{
+                      ...canvas(p),
+                      borderRadius: "8px",
+                      boxShadow: p.id === activeId ? "inset 0 0 0 3px " + brand.accentColor : RING,
+                      transitionTimingFunction: "cubic-bezier(0.2,0.8,0.2,1)",
+                    }}
+                    onClick={() => {
+                      setActiveId(p.id);
+                      setDraft("");
+                      setDraftError("");
+                      setReport(null);
+                      setConfirm(null);
+                      setDeleteError("");
+                    }}
+                  />
+                </li>
+              ))}
+          </ul>
+        </section>
       </div>
 
       {toast && (

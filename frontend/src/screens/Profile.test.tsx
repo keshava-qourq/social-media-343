@@ -17,12 +17,11 @@ const getMock = api.GET as unknown as ReturnType<typeof vi.fn>;
 const patchMock = api.PATCH as unknown as ReturnType<typeof vi.fn>;
 const putMock = api.PUT as unknown as ReturnType<typeof vi.fn>;
 
-function renderProfile(path = "/profile") {
+function renderProfile() {
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={["/profile"]}>
       <Routes>
         <Route path="/profile" element={<Profile />} />
-        <Route path="/profile/:username" element={<Profile />} />
         <Route path="/auth" element={<div>Sign in or create account screen</div>} />
       </Routes>
     </MemoryRouter>,
@@ -40,16 +39,16 @@ function mockProfileApi({
     .mockReset()
     .mockImplementation((url: string, options?: { params?: { path?: { username?: string } } }) => {
       if (url === "/auth/me") {
-        return Promise.resolve({ data: { id: "u-1", username: "lina.ferraro" }, response: { status: 200 } });
+        return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
       }
       if (url === "/users/{username}") {
         return Promise.resolve({
           data: {
             username: options?.params?.path?.username ?? username,
-            avatarUrl: null,
+            avatar_url: null,
             bio,
-            followerCount: followers,
-            followingCount: following,
+            follower_count: followers,
+            following_count: following,
           },
           response: { status: 200 },
         });
@@ -241,13 +240,13 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
       photos: [
         {
           id: "p-918",
-          thumbnailUrl: "https://cdn.example/p-918.jpg",
-          createdAt: "2026-12-08T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
         },
         {
           id: "p-907",
-          thumbnailUrl: "https://cdn.example/p-907.jpg",
-          createdAt: "2026-12-05T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-907.jpg",
+          created_at: "2026-12-05T06:40:00Z",
         },
       ],
     });
@@ -318,8 +317,8 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
       photos: [
         {
           id: "p-1",
-          thumbnailUrl: "https://cdn.example/p-1.jpg",
-          createdAt: "2026-12-01T00:00:00Z",
+          thumbnail_url: "https://cdn.example/p-1.jpg",
+          created_at: "2026-12-01T00:00:00Z",
         },
       ],
     });
@@ -332,15 +331,15 @@ describe("Profile - public profile (AC-016, AC-017)", () => {
     getMock.mockImplementation(
       (url: string, options?: { params?: { path?: { username?: string } } }) => {
         if (url === "/auth/me")
-          return Promise.resolve({ data: { id: "u-1", username: "lina.ferraro" }, response: { status: 200 } });
+          return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
         if (url === "/users/{username}") {
           return Promise.resolve({
             data: {
               username: options?.params?.path?.username,
-              avatarUrl: null,
+              avatar_url: null,
               bio: "Photographer and archivist.",
-              followerCount: 4061,
-              followingCount: 189,
+              follower_count: 4061,
+              following_count: 189,
             },
             response: { status: 200 },
           });
@@ -438,7 +437,7 @@ describe("Profile - edit avatar and bio (AC-018, AC-019)", () => {
   it("[AC-018] uploads a JPG avatar within the size limit and shows it on the profile", async () => {
     setSessionToken(`tok_${crypto.randomUUID()}`);
     putMock.mockResolvedValue({
-      data: { avatarUrl: "https://cdn.example/avatar.jpg" },
+      data: { avatar_url: "https://cdn.example/avatar.jpg" },
       response: { status: 200 },
     });
     patchMock.mockResolvedValue({ data: { bio: "Film photographer." }, response: { status: 200 } });
@@ -518,15 +517,15 @@ async function openOtherProfile() {
   getMock.mockImplementation(
     (url: string, options?: { params?: { path?: { username?: string } } }) => {
       if (url === "/auth/me")
-        return Promise.resolve({ data: { id: "u-1", username: "lina.ferraro" }, response: { status: 200 } });
+        return Promise.resolve({ data: { id: "u-1" }, response: { status: 200 } });
       if (url === "/users/{username}") {
         return Promise.resolve({
           data: {
             username: options?.params?.path?.username,
-            avatarUrl: null,
+            avatar_url: null,
             bio: "Photographer and archivist.",
-            followerCount: 4061,
-            followingCount: 189,
+            follower_count: 4061,
+            following_count: 189,
           },
           response: { status: 200 },
         });
@@ -741,8 +740,8 @@ describe("Profile - delete own photo (AC-025, AC-026)", () => {
       photos: [
         {
           id: "p-918",
-          thumbnailUrl: "https://cdn.example/p-918.jpg",
-          createdAt: "2026-12-08T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
         },
       ],
     });
@@ -777,8 +776,8 @@ describe("Profile - delete own photo (AC-025, AC-026)", () => {
       photos: [
         {
           id: "p-918",
-          thumbnailUrl: "https://cdn.example/p-918.jpg",
-          createdAt: "2026-12-08T06:40:00Z",
+          thumbnail_url: "https://cdn.example/p-918.jpg",
+          created_at: "2026-12-08T06:40:00Z",
         },
       ],
     });
@@ -826,25 +825,5 @@ describe("Profile - privacy policy and age notice (AC-015)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Read the privacy policy" }));
 
     expect(screen.getByText(/You can ask for a copy of your data/)).toBeInTheDocument();
-  });
-});
-
-describe("Profile - opened from a name link", () => {
-  it("opens the profile named in the route, not the signed-in account's own", async () => {
-    setSessionToken(`tok_${crypto.randomUUID()}`);
-    mockProfileApi({});
-
-    renderProfile("/profile/rin.sato");
-
-    await waitFor(() => {
-      expect(getMock).toHaveBeenCalledWith(
-        "/users/{username}",
-        expect.objectContaining({ params: { path: { username: "rin.sato" } } }),
-      );
-    });
-    expect(getMock).not.toHaveBeenCalledWith(
-      "/users/{username}",
-      expect.objectContaining({ params: { path: { username: "lina.ferraro" } } }),
-    );
   });
 });
