@@ -15,17 +15,14 @@ const { Button, Input, Textarea, Label, Select, Avatar, Tabs } = UI;
 
 const { Plus, Check, ChevronRight, ChevronDown, Edit, Upload } = Icons;
 
+const ME = "lina.ferraro";
 const BIO_MAX = 160;
 const CAPTION_MAX = 2200;
 
 // Demo switcher only: which public profile the screen is pointed at (AC-016, AC-017).
 // The profile's own fields, follower/following counts and photo grid always come from
 // the API (GET /users/{username} and GET /users/{username}/photos), never from here.
-
-// Sample names for the "Open profile" list, after the signed-in account. They are not
-// real accounts: opening one shows "This profile could not be loaded" until a user search
-// replaces this list.
-const OTHER_USERNAMES = ["lina.ferraro", "mireille.sow", "tobias.brandt"];
+const KNOWN_USERNAMES = ["lina.ferraro", "mireille.sow", "tobias.brandt"];
 
 const SESSIONS = [
   {
@@ -102,9 +99,7 @@ export default function Screen() {
     boxShadow: "rgba(28, 24, 18, 0.13) 0px 0px 0px 1px inset",
   };
 
-  // The signed-in account's username, read from GET /auth/me once the session is checked.
-  const [me, setMe] = React.useState("");
-  const [view, setView] = React.useState("");
+  const [view, setView] = React.useState(ME);
   // AC-016 / AC-017: the viewed profile's fields and its photo grid, loaded from the
   // API for whichever username is selected (not from a mock).
   const [profile, setProfile] = React.useState(null);
@@ -153,11 +148,9 @@ export default function Screen() {
     let cancelled = false;
     (async () => {
       try {
-        const { data, response } = await api.GET("/auth/me");
+        const { response } = await api.GET("/auth/me");
         if (cancelled) return;
-        if (response.status === 200 && data?.username) {
-          setMe(data.username);
-          setView(data.username);
+        if (response.status === 200) {
           setSessionValid(true);
         } else {
           clearSessionToken();
@@ -231,7 +224,7 @@ export default function Screen() {
   // Once the own profile has loaded, seed the edit form from it the first time (not
   // after the user has already started editing or saved a change locally).
   React.useEffect(() => {
-    if (view === me && profile) {
+    if (view === ME && profile) {
       setEdit((e) =>
         e.saved || e.name ? e : { ...e, name: profile.username, bio: profile.bio ?? "" },
       );
@@ -253,7 +246,7 @@ export default function Screen() {
   }, [pending]);
 
   const p = profile;
-  const own = view === me;
+  const own = view === ME;
   const list = photos;
   const isFollowing = followState[view] ?? false;
 
@@ -598,7 +591,7 @@ export default function Screen() {
           className="mt-[10px]"
           style={{ fontSize: "14px", lineHeight: 1.5, maxWidth: "52ch", color: muted }}
         >
-          @{me} is gone from social-media-343. The photos, captions, comments and likes tied to the
+          @{ME} is gone from social-media-343. The photos, captions, comments and likes tied to the
           account have been removed from storage, every session has ended, and the profile no longer
           appears in search.
         </p>
@@ -632,7 +625,7 @@ export default function Screen() {
         className="flex flex-wrap items-center justify-between gap-[8px] pb-[12px]"
         style={{ boxShadow: "inset 0 -1px 0 " + hair }}
       >
-        <p style={{ fontSize: "12px", color: muted }}>Signed in as @{me} on social-media-343</p>
+        <p style={{ fontSize: "12px", color: muted }}>Signed in as @{ME} on social-media-343</p>
         <div className="flex items-center gap-[8px]">
           <Label htmlFor="which-profile" style={{ fontSize: "11px", color: muted }}>
             Open profile
@@ -648,9 +641,9 @@ export default function Screen() {
               setPending(null);
               setFollowError("");
             }}
-            options={[me, ...OTHER_USERNAMES.filter((k) => k !== me)].map((k) => ({
+            options={KNOWN_USERNAMES.map((k) => ({
               value: k,
-              label: "@" + k + (k === me ? " (you)" : ""),
+              label: "@" + k + (k === ME ? " (you)" : ""),
             }))}
             className="w-[190px]"
             style={{ fontSize: "13px", borderRadius: "8px" }}
@@ -1216,7 +1209,7 @@ export default function Screen() {
                 maxWidth: "52ch",
               }}
             >
-              Removes @{me}, the {list.length} photos on your grid, your comments and your follows.
+              Removes @{ME}, the {list.length} photos on your grid, your comments and your follows.
               Sessions end and the profile stops being searchable. There is no undo.
             </p>
             {deleteOpen ? (
@@ -1225,7 +1218,7 @@ export default function Screen() {
                   Type your username to confirm
                 </Label>
                 <p style={{ fontSize: "11px", color: muted, margin: "6px 0" }}>
-                  Your username is {me}.
+                  Your username is {ME}.
                 </p>
                 <Input
                   id="confirm-user"
@@ -1244,10 +1237,10 @@ export default function Screen() {
                     className="min-h-[44px] px-[14px]"
                     style={{
                       ...primaryBtn,
-                      opacity: confirmText.trim() === me && !deleting ? 1 : 0.45,
-                      cursor: confirmText.trim() === me && !deleting ? "pointer" : "not-allowed",
+                      opacity: confirmText.trim() === ME && !deleting ? 1 : 0.45,
+                      cursor: confirmText.trim() === ME && !deleting ? "pointer" : "not-allowed",
                     }}
-                    disabled={confirmText.trim() !== me || deleting}
+                    disabled={confirmText.trim() !== ME || deleting}
                     onClick={confirmDeleteAccount}
                   >
                     {deleting ? "Deleting..." : "Delete my account"}

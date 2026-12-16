@@ -580,8 +580,6 @@ export interface components {
         CurrentUser: {
             /** Id */
             id: string;
-            /** Username */
-            username: string;
             /** Email */
             email: string;
             /** Role */
