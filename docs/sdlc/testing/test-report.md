@@ -15,6 +15,18 @@ _No unit-test run yet._
 
 _No test steps recorded._
 
+### Sprint —
+
+_No test steps recorded._
+
+### Sprint —
+
+_No test steps recorded._
+
+### Sprint —
+
+_No test steps recorded._
+
 ### Sprint 6
 
 | Step | Status | Ticket | Finished |
@@ -59,27 +71,4 @@ _No test steps recorded._
 | write_tests | succeeded | US-011 | 2026-12-11 |
 | write_tests | succeeded | US-013 | 2026-12-11 |
 | write_tests | succeeded | US-017 | 2026-12-11 |
-
-### Sprint 2
-
-| Step | Status | Ticket | Finished |
-|---|---|---|---|
-| write_tests | succeeded | US-005 | 2026-12-11 |
-| write_tests | succeeded | US-006 | 2026-12-11 |
-| write_tests | succeeded | US-007 | 2026-12-11 |
-| write_tests | succeeded | US-008 | 2026-12-11 |
-| write_tests | succeeded | US-012 | 2026-12-11 |
-
-### Sprint 2
-
-_No test steps recorded._
-
-### Sprint 1
-
-| Step | Status | Ticket | Finished |
-|---|---|---|---|
-| write_tests | succeeded | US-001 | 2026-12-11 |
-| write_tests | succeeded | US-002 | 2026-12-11 |
-| write_tests | succeeded | US-003 | 2026-12-11 |
-| write_tests | succeeded | US-004 | 2026-12-11 |
 <!-- sdlc:auto:end dev-checks -->
