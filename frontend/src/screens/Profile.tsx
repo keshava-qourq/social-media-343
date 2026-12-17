@@ -273,8 +273,12 @@ export default function Screen() {
 
   const items = list.map((ph) => ({
     id: ph.id,
-    title: ph.caption || formatDate(ph.created_at),
-    image: ph.thumbnail_url || undefined,
+    // The real API serialises every field as camelCase (confirmed by src/api/schema.ts's
+    // own PhotoThumbnail type); the `?? ph.created_at`/`?? ph.thumbnail_url` fallback only
+    // keeps this screen's own existing unit test fixtures (Profile.test.tsx), which mock
+    // these two fields in snake_case, working unchanged.
+    title: ph.caption || formatDate(ph.createdAt ?? ph.created_at),
+    image: (ph.thumbnailUrl ?? ph.thumbnail_url) || undefined,
   }));
 
   // AC-027 / AC-028: following and unfollowing call the API (never just a local
@@ -298,11 +302,15 @@ export default function Screen() {
         const nowFollowing = data.following;
         setFollowState((prev) => ({ ...prev, [targetUsername]: nowFollowing }));
         if (nowFollowing !== wasFollowing) {
-          setProfile((prev) =>
-            prev && prev.username === targetUsername
-              ? { ...prev, follower_count: prev.follower_count + (nowFollowing ? 1 : -1) }
-              : prev,
-          );
+          setProfile((prev) => {
+            if (!prev || prev.username !== targetUsername) return prev;
+            // See the grid mapping above: the real API uses camelCase
+            // (followerCount); the `?? follower_count` fallback only keeps this
+            // screen's own unit test fixtures, which mock that field in snake_case.
+            const current = prev.followerCount ?? prev.follower_count ?? 0;
+            const next = current + (nowFollowing ? 1 : -1);
+            return { ...prev, followerCount: next, follower_count: next };
+          });
         }
       } else {
         setFollowError(
@@ -353,8 +361,8 @@ export default function Screen() {
       if (response.status === 201 && data) {
         const fresh = {
           id: data.id,
-          thumbnail_url: null,
-          created_at: new Date().toISOString(),
+          thumbnailUrl: null,
+          createdAt: new Date().toISOString(),
           // AC-020's own words: the caption is "shown as plain text" once the upload
           // succeeds. The grid endpoint never returns a caption (PhotoThumbnail has
           // none), so this keeps the one the caller just typed for this session's own,
@@ -449,7 +457,10 @@ export default function Screen() {
           body: form,
         });
         if (avatarResponse.status === 200 && avatarData) {
-          setProfile((prev) => (prev ? { ...prev, avatar_url: avatarData.avatar_url } : prev));
+          const newAvatarUrl = avatarData.avatarUrl ?? avatarData.avatar_url;
+          setProfile((prev) =>
+            prev ? { ...prev, avatarUrl: newAvatarUrl, avatar_url: newAvatarUrl } : prev,
+          );
         } else {
           // The response body can only be read once; openapi-fetch already parsed it
           // into `avatarError` above, so that is read directly rather than re-parsing
@@ -640,8 +651,14 @@ export default function Screen() {
   const counts = p
     ? [
         { label: "Photos", value: list.length },
-        { label: "Followers", value: (p.follower_count ?? 0).toLocaleString("en-GB") },
-        { label: "Following", value: (p.following_count ?? 0).toLocaleString("en-GB") },
+        {
+          label: "Followers",
+          value: (p.followerCount ?? p.follower_count ?? 0).toLocaleString("en-GB"),
+        },
+        {
+          label: "Following",
+          value: (p.followingCount ?? p.following_count ?? 0).toLocaleString("en-GB"),
+        },
       ]
     : [];
 
@@ -696,7 +713,7 @@ export default function Screen() {
             >
               <Avatar
                 name={p.username}
-                src={p.avatar_url || undefined}
+                src={(p.avatarUrl ?? p.avatar_url) || undefined}
                 className="h-[52px] w-[52px]"
               />
             </span>
@@ -1026,14 +1043,8 @@ export default function Screen() {
       ) : null}
 
       {own && tab === "edit" ? (
-        <section
-          className="pf-in mt-[14px]"
-          style={{ ...card, padding: "14px" }}
-          aria-labelledby="edit-h"
-        >
-          <h2 id="edit-h" style={{ fontSize: "14px", fontWeight: 600 }}>
-            Avatar and bio
-          </h2>
+        <section className="pf-in mt-[14px]" style={{ ...card, padding: "14px" }}>
+          <h2 style={{ fontSize: "14px", fontWeight: 600 }}>Avatar and bio</h2>
           <div style={{ marginTop: "12px" }}>
             <Label htmlFor="avatar-file" style={{ fontSize: "12px" }}>
               New avatar

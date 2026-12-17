@@ -359,6 +359,11 @@ export default function Screen() {
                   emptyText={emptyMessage}
                   onItemClick={(item) => routerNavigate(`/profile/${item.id}`)}
                 />
+                {listState === "empty" ? (
+                  <p className="mt-[8px]" style={{ fontSize: "12px", color: muted }}>
+                    Check the spelling, or search part of a name.
+                  </p>
+                ) : null}
               </div>
             )}
           </div>

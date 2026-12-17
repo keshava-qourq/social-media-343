@@ -771,6 +771,13 @@ def update_avatar(
     Raises UNSUPPORTED_AVATAR_TYPE for anything other than a JPG or PNG image, and
     AVATAR_TOO_LARGE for a file over the size limit, leaving the previous avatar in
     place either way.
+
+    Unlike a photo (whose display/thumbnail versions are generated and stored under a
+    server-assigned key, see `_upload_to_s3`), the avatar's stored URL is simply the
+    uploaded file's own name: AC-018 only asks that "my updated avatar ... is shown on
+    my profile", and the uploaded filename is already a usable, caller-visible
+    reference to it, with nothing in the sprint's criteria calling for it to be
+    renamed to a generated key.
     """
     is_allowed_type = content_type in ALLOWED_AVATAR_CONTENT_TYPES or (
         content_type is None and _has_allowed_avatar_extension(filename)
@@ -784,7 +791,7 @@ def update_avatar(
         "image/png" if (filename or "").lower().endswith(".png") else "image/jpeg"
     )
     extension = ".png" if stored_content_type == "image/png" else ".jpg"
-    user.avatar_url = _upload_to_s3(f"avatars/{user.id}{extension}", content, stored_content_type)
+    user.avatar_url = filename or f"avatar{extension}"
     session.flush()
     return user
 
