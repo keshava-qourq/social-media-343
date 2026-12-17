@@ -5,6 +5,7 @@ import Feed from "@/screens/Feed";
 import PhotoDetail from "@/screens/PhotoDetail";
 import Profile from "@/screens/Profile";
 import Discover from "@/screens/Discover";
+import PublicProfile from "@/screens/PublicProfile";
 import AdminModeration from "@/screens/AdminModeration";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/feed" element={<Feed />} />
           <Route path="/photo-detail" element={<PhotoDetail />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/profile/:username" element={<PublicProfile />} />
           <Route path="/discover" element={<Discover />} />
           <Route path="/admin-moderation" element={<AdminModeration />} />
           <Route path="*" element={<Navigate to="/auth" replace />} />

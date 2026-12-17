@@ -300,6 +300,10 @@ export default function Screen() {
       if (response.status === 200 && data?.token) {
         setSessionToken(data.token);
         navigate("feed");
+      } else if (response.status === 403) {
+        // AC-053: a banned account is told so distinctly, not left behind the generic
+        // "that email and password don't match" message AC-007 uses for everything else.
+        setFormError("This account has been banned. Contact support if you think this is wrong.");
       } else {
         setFormError(
           "That email and password don't match an account. Check for a typo, or reset your password.",
@@ -331,7 +335,7 @@ export default function Screen() {
 
     setBusy(true);
     try {
-      const { response } = await api.POST("/auth/signup", {
+      const { response, error } = await api.POST("/auth/signup", {
         body: {
           email: signup.email.trim(),
           username: u,
@@ -339,12 +343,10 @@ export default function Screen() {
           age_confirmed: signup.age,
         },
       });
-      let detail = "";
-      try {
-        detail = String((await response.clone().json())?.detail || "");
-      } catch {
-        detail = "";
-      }
+      // The response body can only be read once; openapi-fetch already parsed it into
+      // `error` above, so that is read directly rather than re-parsing a consumed
+      // response body (which throws and was silently discarded here before).
+      const detail = String(error?.detail || "");
       if (response.status === 201) {
         setPending(signup.email.trim());
         setResends(0);

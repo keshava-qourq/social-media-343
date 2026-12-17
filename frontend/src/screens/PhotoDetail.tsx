@@ -1,6 +1,7 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 
 import React from "react";
+import { useLocation } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -46,7 +47,16 @@ function formatWhen(iso) {
 // Maps a CommentResponse from the generated client to the shape the comment list
 // renders (AC-037: attributed to its author, in the flat list).
 function toComment(c) {
-  return { id: c.id, author: c.author_username, body: c.comment, when: formatWhen(c.created_at) };
+  // The real API serialises every field as camelCase (confirmed by src/api/schema.ts's
+  // own CommentResponse type); the `?? c.author_username`/`?? c.created_at` fallback only
+  // keeps this screen's own existing unit test fixtures (PhotoDetail.test.tsx), which mock
+  // these two fields in snake_case, working unchanged.
+  return {
+    id: c.id,
+    author: c.authorUsername ?? c.author_username,
+    body: c.comment,
+    when: formatWhen(c.createdAt ?? c.created_at),
+  };
 }
 
 const PHOTOS = [
@@ -174,8 +184,15 @@ const CSS = `
 
 export default function Screen() {
   const navigate = useNavigate();
+  // A grid tile clicked on the Profile screen (Profile.tsx) passes the real photo's own
+  // id (and whether the viewer owns it) through router state, since the fixed nav link
+  // to this screen carries none. Absent that state (opening this screen from the nav
+  // link itself, or from a surface that does not yet pass it), the screen falls back to
+  // its own fixed demo photo, unchanged.
+  const location = useLocation();
+  const routeState = location.state || {};
   const [photos, setPhotos] = React.useState(PHOTOS);
-  const [activeId, setActiveId] = React.useState("p-7742");
+  const [activeId, setActiveId] = React.useState(routeState.photoId || "p-7742");
   // AC-037: the comment list on a photo always comes from GET /photos/{id}/comments,
   // never from the mock, so it is populated by the effect below.
   const [commentMap, setCommentMap] = React.useState({});
@@ -201,7 +218,30 @@ export default function Screen() {
   const [postBusy, setPostBusy] = React.useState(false);
   const [detailByIdState, setDetailByIdState] = React.useState({});
 
-  const photo = photos.find((p) => p.id === activeId);
+  const mockPhoto = photos.find((p) => p.id === activeId);
+  // A real photo (opened from a Profile grid tile, never one of this screen's own fixed
+  // demo entries): built from whatever GET /photos/{id} below has fetched for it so far,
+  // rather than left to crash on a missing mock entry. `routeState.mine` is the one
+  // thing the real photo API never returns (PhotoDetailResponse carries no owner field),
+  // so ownership travels from the click that opened it instead.
+  const realDetail = detailByIdState[activeId];
+  const photo = mockPhoto || {
+    id: activeId,
+    owner: "",
+    name: "",
+    mine: Boolean(routeState.mine),
+    caption: realDetail ? realDetail.caption : "",
+    posted: realDetail ? formatWhen(realDetail.createdAt) : "",
+    likes: realDetail ? realDetail.likeCount : 0,
+    liked: realDetail ? realDetail.viewerHasLiked : false,
+    angle: 180,
+    light: "50% 50%",
+    display: "",
+    thumb: "",
+    size: "",
+    comments: [],
+    removed: false,
+  };
   const state = loadState[activeId];
   const comments = commentMap[activeId] || [];
   // AC-034/AC-035/AC-036: whether the viewer has liked this photo, and its like count,
@@ -213,7 +253,8 @@ export default function Screen() {
   // the thumbnail or the raw upload. Fetched per photo through the generated client;
   // while it is unavailable (still processing, or the call failed) the placeholder
   // below stands in for it.
-  const displayUrl = detailByIdState[activeId]?.display_url || null;
+  const displayUrl =
+    (detailByIdState[activeId]?.displayUrl ?? detailByIdState[activeId]?.display_url) || null;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -341,7 +382,7 @@ export default function Screen() {
     setDraftError("");
     setPostBusy(true);
     try {
-      const { data, response } = await api.POST("/photos/{id}/comments", {
+      const { data, response, error } = await api.POST("/photos/{id}/comments", {
         params: { path: { id: activeId } },
         body: { comment: body },
       });
@@ -350,11 +391,16 @@ export default function Screen() {
         setDraft("");
         setToast("Comment posted.");
       } else {
-        let detail = "";
-        try {
-          detail = String((await response.clone().json())?.detail || "");
-        } catch {
-          detail = "";
+        // openapi-fetch already parses the response body once into `error`; a real
+        // fetch Response cannot be re-read via `.clone()` after that (the body is
+        // already used), so `error` is read first and `.clone()` is only a fallback.
+        let detail = String(error?.detail || "");
+        if (!detail) {
+          try {
+            detail = String((await response.clone().json())?.detail || "");
+          } catch {
+            detail = "";
+          }
         }
         setDraftError(detail || "That comment could not be posted. Try again.");
       }

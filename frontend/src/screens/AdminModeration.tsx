@@ -330,6 +330,16 @@ export default function Screen() {
                         </span>
                         <Badge variant="accent">Open</Badge>
                       </span>
+                      {!isOpen ? (
+                        <span
+                          className="mt-[6px] block"
+                          style={{ fontSize: 12, color: brand.primaryColor }}
+                        >
+                          {[...new Set(it.reports.map((r) => r.reason || "No reason given"))].join(
+                            " · ",
+                          )}
+                        </span>
+                      ) : null}
                       <span
                         className="mt-[6px] block"
                         style={{ fontSize: 11, color: brand.neutralColor }}

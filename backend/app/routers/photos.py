@@ -105,6 +105,7 @@ def get_photo(
     session: Annotated[Session, Depends(get_db)],
 ) -> PhotoDetailResponse:
     found = get_photo_service(session, id)
+    session.commit()
     # display_url and thumbnail_url come straight from the resize job (US-010,
     # app/services.py process_photo_image), null until processing finishes or if it
     # failed (AC-024).

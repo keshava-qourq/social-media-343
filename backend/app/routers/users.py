@@ -22,7 +22,9 @@ from app.schemas import (
 from app.services import (
     DEFAULT_PHOTO_PAGE_SIZE,
     follower_count,
+    follower_counts,
     following_count,
+    following_counts,
     get_public_profile,
     get_user_photo_page,
 )
@@ -63,6 +65,7 @@ def get_user_photos(
     limit: Annotated[int, Query(ge=1, le=100)] = DEFAULT_PHOTO_PAGE_SIZE,
 ) -> PhotoGridResponse:
     photos, next_cursor = get_user_photo_page(session, username, cursor=cursor, limit=limit)
+    session.commit()
     return PhotoGridResponse(
         photos=[
             PhotoThumbnail(
@@ -82,14 +85,17 @@ def search_users(
     """Search public profiles by username or name (AC-040). A term matching no public
     profile returns an empty list, the empty-state of AC-041, not an error."""
     matches = search_users_service(session, q)
+    match_ids = [user.id for user in matches]
+    followers_by_id = follower_counts(session, match_ids)
+    following_by_id = following_counts(session, match_ids)
     return SearchUsersResponse(
         profiles=[
             PublicProfileResponse(
                 username=user.username,
                 avatar_url=user.avatar_url,
                 bio=user.bio,
-                follower_count=follower_count(session, user.id),
-                following_count=following_count(session, user.id),
+                follower_count=followers_by_id.get(user.id, 0),
+                following_count=following_by_id.get(user.id, 0),
             )
             for user in matches
         ],
